@@ -10,7 +10,8 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "types": ["@parameter-org/types"],
     "paths": { "@course/*": ["./src/*"] }
   },
-  "include": ["**/*.ts", "**/*.tsx", "../../packages/course/parameter.d.ts"]
+  "include": ["**/*.ts", "**/*.tsx"]
 }

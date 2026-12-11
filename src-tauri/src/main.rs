@@ -23,7 +23,6 @@ fn main() {
             commands::course_snapshot,
             commands::current_step,
             commands::submit_attempt,
-            commands::course_mdx,
             commands::course_build,
             commands::smoke_enabled,
             commands::smoke_report,

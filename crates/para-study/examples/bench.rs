@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use para_study::{Reply, Session};
-use parameter_compiler::{Addresses, CompiledMdx, build_course};
+use parameter_compiler::{Addresses, build_course};
 use parameter_course::{Course, FileKind, validate};
 
 struct Flat;
@@ -51,7 +51,11 @@ export default function Widget({ left, right, options = [] }: Props) {
 fn write_course(root: &Path, topics: usize) {
     let _ = fs::remove_dir_all(root);
     fs::create_dir_all(root).unwrap();
-    fs::write(root.join("parameter.toml"), "[course]\ntitle = \"Bench\"\nformat = 7\n").unwrap();
+    fs::write(
+        root.join("parameter.toml"),
+        "[course]\ntitle = \"Bench\"\nparameter = \"0.1\"\n",
+    )
+    .unwrap();
     for index in 0..topics {
         let name = |index: usize| format!("g{:03}/t{index:04}", index / 20);
         let dir = root.join(format!("src/g{:03}/t{index:04}", index / 20));
@@ -137,22 +141,9 @@ fn main() {
         });
         let (listed, _) = time(3, || session.course().mdx_sources().unwrap());
 
-        // What the MDX compiler makes of a lesson, near enough: its imports kept.
-        let compiled: Vec<CompiledMdx> = session
-            .course()
-            .mdx_sources()
-            .unwrap()
-            .into_iter()
-            .map(|body| CompiledMdx {
-                code: if body.path.ends_with("topic.mdx") {
-                    "import {jsx as _jsx} from \"react/jsx-runtime\";\nimport Widget from \"./Widget\";\nexport default function MDXContent() { return _jsx(Widget, {}); }\n".to_string()
-                } else {
-                    "import {jsx as _jsx} from \"react/jsx-runtime\";\nexport default function MDXContent() { return _jsx(\"p\", {}); }\n".to_string()
-                },
-                path: body.path,
-            })
-            .collect();
-        let (built, result) = time(3, || build_course(session.course(), compiled.clone(), &Flat));
+        // The whole build: every lesson and prompt compiled, every component
+        // compiled, every import linked.
+        let (built, result) = time(3, || build_course(session.course(), &Flat));
         assert!(result.failures.is_empty(), "{:?}", result.failures.first());
 
         // A year later, so that there is always something due.

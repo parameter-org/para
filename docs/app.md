@@ -21,7 +21,7 @@ attempt log ───▶ para-study ─────────┘   holds the o
 
 1. `Course::load`, from the course side, reads the folder in [one pass](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) and returns everything it found. With an error, the course does not open. The same lines are printed to the process's stderr.
 2. `Session::open`, from the study side, takes that course, the [retention target](./using.md#retention), and the course's [log](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/attempt-log.md), and replays the log once.
-3. The page asks for the MDX with `course_mdx`, compiles it, and sends it back with `course_build`. `parameter-compiler` links and builds the rest, as [Builder](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/builder.md) describes. A file that does not build is an error like any other.
+3. The page asks for the build with `course_build`. `parameter-compiler` compiles every lesson, prompt, and component and links every import, off the main thread, as [Builder](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/builder.md) describes. A file that does not build is an error like any other.
 
 After that the course is held in memory: its files read, its graph built, its log replayed, and every module built. The course folder is not read again for a step or an answer, and the log is not replayed again.
 
@@ -64,9 +64,8 @@ A graded reply appends one line to the log, as [Attempt log 2](https://github.co
 | `open_example`, `open_course`, `reopen_course` | Open a course, as above. Each returns what the pass found. |
 | `close_course` | Forgets the open course. |
 | `course_snapshot` | The course's title and a [label](./using.md#topic-labels) for each topic. |
-| `course_mdx`, `course_build` | The two halves of the build. |
+| `course_build` | Builds the open course. |
 | `current_step`, `submit_attempt` | A step and a reply. |
-| `register_app_modules` | Tells the process which modules the page provides to a course. |
 | `smoke_enabled`, `smoke_report` | The self-check below: whether to run it, and what it saw. They do anything only in a development build started by `npm run check:app`. |
 
 The types of everything that crosses this boundary are written once, in Rust. `cargo test` writes the matching TypeScript into `src/bindings`. The JSON uses camelCase names. The log file does not.

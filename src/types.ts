@@ -2,8 +2,6 @@
 // of the same name by `cargo test`, into `src/bindings`.
 
 export type { CheckView } from "./bindings/CheckView";
-export type { CompiledMdx } from "./bindings/CompiledMdx";
-export type { CourseBody } from "./bindings/CourseBody";
 export type { CourseSnapshot } from "./bindings/CourseSnapshot";
 export type { Diagnostic } from "./bindings/Diagnostic";
 export type { Example } from "./bindings/Example";

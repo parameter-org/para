@@ -2,7 +2,7 @@
 // after that works on the open course.
 
 import { invoke } from "@tauri-apps/api/core";
-import type { CompiledMdx, CourseBody, CourseSnapshot, Diagnostic, Example, Outcome, Reply, Step } from "./types";
+import type { CourseSnapshot, Diagnostic, Example, Outcome, Reply, Step } from "./types";
 
 export function explain(error: unknown): string {
   if (typeof error === "string") return error;
@@ -50,14 +50,9 @@ export function submitAttempt(reply: Reply): Promise<Outcome> {
   return invoke<Outcome>("submit_attempt", { reply });
 }
 
-/** Every MDX file of the open course: each lesson, prompt, and snippet. */
-export function courseMdx(): Promise<CourseBody[]> {
-  return invoke<CourseBody[]>("course_mdx");
-}
-
-/** Hand over the compiled MDX. The process links it and compiles the components. Returns what failed. */
-export function courseBuild(compiled: CompiledMdx[]): Promise<Diagnostic[]> {
-  return invoke<Diagnostic[]>("course_build", { compiled });
+/** Build the open course in the app's process. Returns every file that did not build. */
+export function courseBuild(): Promise<Diagnostic[]> {
+  return invoke<Diagnostic[]>("course_build");
 }
 
 export function smokeEnabled(): Promise<boolean> {

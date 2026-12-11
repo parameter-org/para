@@ -1,4 +1,4 @@
-// The module a course imports as "parameter", Player API 5. It is the whole surface
+// The module a course imports as "parameter", as the Player API describes it. It is the whole surface
 // between course code and the app, so it is small on purpose: a question reports a
 // result, and a component can ask for the keyboard.
 

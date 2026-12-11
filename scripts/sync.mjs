@@ -3,7 +3,6 @@
 // version of the standard:
 //
 // - the example courses Para ships, into examples/
-// - the rendering cases, into conformance/render, which `npm test` runs against src/mdx.ts
 //
 // CI fails when the copies here differ from the pinned version. The description of the
 // `parameter` module is not copied: it is the package @parameter-org/types.
@@ -35,7 +34,4 @@ if (!existsSync(source)) {
 const target = join(here, "examples");
 rmSync(target, { recursive: true, force: true });
 cpSync(source, target, { recursive: true });
-const render = join(here, "conformance/render");
-rmSync(render, { recursive: true, force: true });
-cpSync(join(repository, "conformance/render"), render, { recursive: true });
-console.log(`copied the example courses and the rendering cases from ${repository}`);
+console.log(`copied the example courses from ${repository}`);

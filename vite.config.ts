@@ -67,15 +67,6 @@ function appModules(): Plugin {
 
 export default defineConfig({
   plugins: [appModules()],
-  resolve: {
-    alias: {
-      // MDX is compiled in a worker, which has no `document`. This package's browser build
-      // decodes HTML entities with one; its other build does not, and works in both places.
-      "decode-named-character-reference": fileURLToPath(
-        new URL("./node_modules/decode-named-character-reference/index.js", import.meta.url),
-      ),
-    },
-  },
   // Keep Rust errors visible, and fail if the port Tauri expects is taken.
   clearScreen: false,
   server: {

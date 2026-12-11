@@ -13,9 +13,9 @@ license = "MIT"
 # with the Parameter crates, pinned here to one commit of the standard. To move
 # to a newer one, change the rev in all three, run `npm run sync`, and run
 # every check.
-parameter-course = { git = "https://github.com/parameter-org/parameter", rev = "c543e43388647b24a0b3c84dee6fa3c9bffb12a4" }
-parameter-compiler = { git = "https://github.com/parameter-org/parameter", rev = "c543e43388647b24a0b3c84dee6fa3c9bffb12a4" }
-parameter-log = { git = "https://github.com/parameter-org/parameter", rev = "c543e43388647b24a0b3c84dee6fa3c9bffb12a4" }
+parameter-course = { git = "https://github.com/parameter-org/parameter", tag = "v0.1.0" }
+parameter-compiler = { git = "https://github.com/parameter-org/parameter", tag = "v0.1.0" }
+parameter-log = { git = "https://github.com/parameter-org/parameter", tag = "v0.1.0" }
 
 para-study = { path = "crates/para-study" }
 

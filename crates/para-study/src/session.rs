@@ -409,7 +409,11 @@ mod tests {
     fn write_course(root: &Path) {
         let _ = fs::remove_dir_all(root);
         fs::create_dir_all(root.join("src/components")).unwrap();
-        fs::write(root.join("parameter.toml"), "[course]\ntitle = \"Sums\"\nformat = 7\n").unwrap();
+        fs::write(
+            root.join("parameter.toml"),
+            "[course]\ntitle = \"Sums\"\nparameter = \"0.1\"\n",
+        )
+        .unwrap();
         fs::write(
             root.join("src/components/Tap.tsx"),
             "import { useAttempt } from \"parameter\"\nexport default function Tap() {\n  const { submit } = useAttempt()\n  return <button onClick={() => submit(1)}>yes</button>\n}\n",

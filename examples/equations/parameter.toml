@@ -1,4 +1,4 @@
 [course]
 title = "Linear equations"
 description = "Solving for x, from adding integers to an unknown on both sides."
-format = 7
+parameter = "0.1"

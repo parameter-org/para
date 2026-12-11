@@ -1,4 +1,4 @@
 [course]
 title = "Intervals"
 description = "Hearing and naming the octave and the perfect fifth."
-format = 7
+parameter = "0.1"

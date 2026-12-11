@@ -269,25 +269,14 @@ pub fn submit_attempt(reply: Reply, open: State<Open>) -> Result<Outcome, String
     })
 }
 
-/// Every MDX file of the open course, for the page to compile.
+/// Build the open course, every lesson, prompt, and component, with
+/// Parameter's builder, and keep the modules to serve. Returns what did not
+/// build. It is async so that it runs off the main thread: the window stays
+/// responsive while a large course builds.
 #[tauri::command]
-pub fn course_mdx(open: State<Open>) -> Result<Vec<wire::CourseBody>, String> {
+pub async fn course_build(open: State<'_, Open>) -> Result<Vec<wire::Diagnostic>, String> {
     with_open(&open, |open| {
-        let sources = open.session.course().mdx_sources().map_err(|e| e.to_string())?;
-        Ok(sources.into_iter().map(wire::CourseBody::from).collect())
-    })
-}
-
-/// Build the open course from the MDX the page compiled, and keep the
-/// modules to serve. Returns what did not build.
-#[tauri::command]
-pub fn course_build(compiled: Vec<wire::CompiledMdx>, open: State<Open>) -> Result<Vec<wire::Diagnostic>, String> {
-    with_open(&open, |open| {
-        let compiled = compiled
-            .into_iter()
-            .map(parameter_compiler::CompiledMdx::from)
-            .collect();
-        let built = build_course(open.session.course(), compiled, &Web);
+        let built = build_course(open.session.course(), &Web);
         print(&built.failures);
         open.modules = built.modules;
         Ok(wire::diagnostics(built.failures))
