@@ -60,10 +60,6 @@ export function courseBuild(compiled: CompiledMdx[]): Promise<Diagnostic[]> {
   return invoke<Diagnostic[]>("course_build", { compiled });
 }
 
-export function registerAppModules(modules: Record<string, string[]>): Promise<void> {
-  return invoke<void>("register_app_modules", { modules });
-}
-
 export function smokeEnabled(): Promise<boolean> {
   return invoke<boolean>("smoke_enabled");
 }

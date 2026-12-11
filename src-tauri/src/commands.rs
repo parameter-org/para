@@ -29,10 +29,6 @@ pub struct OpenCourse {
 #[derive(Default)]
 pub struct Open(pub Mutex<Option<OpenCourse>>);
 
-/// The names each module the app provides exports, as the page reported them.
-#[derive(Default)]
-pub struct AppModules(pub Mutex<BTreeMap<String, Vec<String>>>);
-
 const UNAVAILABLE: &str = "the open course is not available";
 
 fn with_open<T>(open: &State<Open>, action: impl FnOnce(&mut OpenCourse) -> Result<T, String>) -> Result<T, String> {
@@ -76,8 +72,11 @@ impl Addresses for Web {
         }
     }
 
+    /// A module Para provides is written by its name. The import map in
+    /// index.html says where each name is, so a course shares the page's own
+    /// React and player API.
     fn app(&self, _importer: &str, module: &str) -> String {
-        format!("/@app/{module}")
+        module.to_string()
     }
 }
 
@@ -293,17 +292,6 @@ pub fn course_build(compiled: Vec<wire::CompiledMdx>, open: State<Open>) -> Resu
         open.modules = built.modules;
         Ok(wire::diagnostics(built.failures))
     })
-}
-
-/// The names the page's own modules export, so that a course module can
-/// import them by name.
-#[tauri::command]
-pub fn register_app_modules(modules: BTreeMap<String, Vec<String>>, known: State<AppModules>) -> Result<(), String> {
-    *known
-        .0
-        .lock()
-        .map_err(|_| "the app modules are not available".to_string())? = modules;
-    Ok(())
 }
 
 /// True when the app was started to check itself and then exit.

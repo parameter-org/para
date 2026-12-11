@@ -2,7 +2,14 @@
 // in the browser. This covers a link in a lesson and one a component draws.
 
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { leadsOutside } from "./mdx";
+
+/**
+ * Whether a link leads out of the app: to the web, or to a mail or phone address. Such a
+ * link opens in the person's browser or mail program.
+ */
+export function leadsOutside(address: string): boolean {
+  return /^(https?:\/\/|mailto:|tel:)/i.test(address);
+}
 
 export function watchLinks(): void {
   const onClick = (event: MouseEvent) => {

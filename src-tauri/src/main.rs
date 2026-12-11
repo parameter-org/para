@@ -11,7 +11,6 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(commands::Open::default())
-        .manage(commands::AppModules::default())
         .register_uri_scheme_protocol("course", |context, request| {
             protocol::respond(context.app_handle(), &request)
         })
@@ -26,7 +25,6 @@ fn main() {
             commands::submit_attempt,
             commands::course_mdx,
             commands::course_build,
-            commands::register_app_modules,
             commands::smoke_enabled,
             commands::smoke_report,
         ])

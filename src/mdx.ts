@@ -23,11 +23,3 @@ export async function compileMdx(source: string): Promise<string> {
   });
   return String(compiled);
 }
-
-/**
- * Whether a link leads out of the app: to the web, or to a mail or phone address. Such a
- * link opens in the person's browser or mail program.
- */
-export function leadsOutside(address: string): boolean {
-  return /^(https?:\/\/|mailto:|tel:)/i.test(address);
-}

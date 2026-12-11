@@ -17,19 +17,14 @@ use percent_encoding::percent_decode_str;
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{AppHandle, Manager};
 
-use crate::commands::{AppModules, Open};
+use crate::commands::Open;
 
 const SCRIPT: &str = "text/javascript; charset=utf-8";
 
 pub fn respond(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = percent_decode_str(request.uri().path()).decode_utf8_lossy();
     let path = path.trim_start_matches('/');
-    let found = if let Some(module) = path.strip_prefix("@app/") {
-        app_module(app, module)
-    } else {
-        course(app, path, request)
-    };
-    found.unwrap_or_else(|message| reply(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", message.into_bytes()))
+    course(app, path, request).unwrap_or_else(|message| reply(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", message.into_bytes()))
 }
 
 fn reply(status: StatusCode, content_type: &str, body: Vec<u8>) -> Response<Vec<u8>> {
@@ -41,34 +36,6 @@ fn reply(status: StatusCode, content_type: &str, body: Vec<u8>) -> Response<Vec<
         .header(header::CACHE_CONTROL, "no-store")
         .body(body)
         .unwrap_or_default()
-}
-
-/// A module the app provides, as a module a course can import by name. The
-/// page keeps the real thing, and this hands it on.
-fn app_module(app: &AppHandle, module: &str) -> Result<Response<Vec<u8>>, String> {
-    let known = app.state::<AppModules>();
-    let known = known.0.lock().map_err(|_| "the app modules are not available")?;
-    let names = known
-        .get(module)
-        .ok_or_else(|| format!("`{module}` is not a module the app provides"))?;
-    let names: Vec<&str> = names
-        .iter()
-        .map(String::as_str)
-        .filter(|name| *name != "default" && is_identifier(name))
-        .collect();
-    let code = format!(
-        "const provided = globalThis.__parameter_modules[{module:?}];\nexport default provided;\nexport const {{ {} }} = provided;\n",
-        names.join(", ")
-    );
-    Ok(reply(StatusCode::OK, SCRIPT, code.into_bytes()))
-}
-
-fn is_identifier(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
 }
 
 fn course(app: &AppHandle, path: &str, request: &Request<Vec<u8>>) -> Result<Response<Vec<u8>>, String> {
