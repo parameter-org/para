@@ -3,14 +3,13 @@
 // version of the standard:
 //
 // - the example courses Para ships, into examples/
-// - parameter.d.ts, the description of the `parameter` module a course imports, which
-//   Para's page implements, into src/parameter.d.ts
 // - the rendering cases, into conformance/render, which `npm test` runs against src/mdx.ts
 //
-// CI fails when the copies here differ from the pinned version.
+// CI fails when the copies here differ from the pinned version. The description of the
+// `parameter` module is not copied: it is the package @parameter-org/types.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, rmSync } from "node:fs";
+import { cpSync, existsSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -36,8 +35,7 @@ if (!existsSync(source)) {
 const target = join(here, "examples");
 rmSync(target, { recursive: true, force: true });
 cpSync(source, target, { recursive: true });
-copyFileSync(join(repository, "packages/course/parameter.d.ts"), join(here, "src/parameter.d.ts"));
 const render = join(here, "conformance/render");
 rmSync(render, { recursive: true, force: true });
 cpSync(join(repository, "conformance/render"), render, { recursive: true });
-console.log(`copied the example courses, parameter.d.ts, and the rendering cases from ${repository}`);
+console.log(`copied the example courses and the rendering cases from ${repository}`);

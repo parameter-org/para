@@ -36,4 +36,4 @@ jobs:
       - run: npm run build
       # What Para takes from the pinned Parameter version must match it.
       - run: npm run sync
-      - run: git diff --exit-code -- examples src/parameter.d.ts conformance
+      - run: git diff --exit-code -- examples conformance

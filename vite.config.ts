@@ -40,7 +40,7 @@ function appModules(): Plugin {
       const file = id.slice(PREFIX.length + 1);
       if (file === "react") return reexport("react", true);
       if (file === "jsx-runtime") return reexport("react/jsx-runtime", false);
-      // The player API, as `runtime.ts` implements it and checks it against parameter.d.ts.
+      // The player API, as `runtime.ts` implements it and checks it against @parameter-org/types.
       if (file === "parameter")
         return `import { courseModule } from ${JSON.stringify(runtime)};\nexport const { useAttempt, useKeys } = courseModule;`;
       return undefined;

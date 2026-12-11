@@ -1,4 +1,4 @@
-// The module a course imports as "parameter", Player API 2. It is the whole surface
+// The module a course imports as "parameter", Player API 5. It is the whole surface
 // between course code and the app, so it is small on purpose: a question reports a
 // result, and a component can ask for the keyboard.
 
@@ -47,7 +47,7 @@ export function useKeys(handler: KeyHandler): void {
 }
 
 /**
- * What course code receives for `import ... from "parameter"`. Parameter's `parameter.d.ts` describes
+ * What course code receives for `import ... from "parameter"`. `@parameter-org/types` describes
  * that module to a course, and this has to be what it describes.
  */
 export const courseModule: typeof import("parameter") = { useAttempt, useKeys };
