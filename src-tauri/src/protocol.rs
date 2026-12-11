@@ -24,7 +24,8 @@ const SCRIPT: &str = "text/javascript; charset=utf-8";
 pub fn respond(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let path = percent_decode_str(request.uri().path()).decode_utf8_lossy();
     let path = path.trim_start_matches('/');
-    course(app, path, request).unwrap_or_else(|message| reply(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", message.into_bytes()))
+    course(app, path, request)
+        .unwrap_or_else(|message| reply(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", message.into_bytes()))
 }
 
 fn reply(status: StatusCode, content_type: &str, body: Vec<u8>) -> Response<Vec<u8>> {
