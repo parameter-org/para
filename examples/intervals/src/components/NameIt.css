@@ -1,0 +1,24 @@
+/* The options of a listening question: one wide button each, with its key in front.
+   The colours and the corner come from the app, so the buttons match its own. */
+
+.name-it {
+  display: flex;
+  flex-direction: column;
+  gap: var(--parameter-gap);
+}
+
+.name-it button {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  border-radius: var(--parameter-radius);
+  padding: 0.95rem 1.1rem;
+  font-family: var(--parameter-serif);
+  font-size: 1.35rem;
+  text-align: left;
+}
+
+.name-it button:disabled {
+  opacity: 0.6;
+}

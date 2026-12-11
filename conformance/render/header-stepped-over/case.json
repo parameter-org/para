@@ -1,0 +1,5 @@
+{
+  "about": "The TOML header is not part of the body.",
+  "body": "body.mdx",
+  "html": "expected.html"
+}

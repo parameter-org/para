@@ -1,0 +1,5 @@
+{
+  "about": "A tag that is not closed is an error: tags are JSX.",
+  "body": "body.mdx",
+  "error": "compile"
+}

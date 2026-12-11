@@ -1,0 +1,5 @@
+{
+  "about": "A component defined in the body with a named export, then used.",
+  "body": "body.mdx",
+  "html": "expected.html"
+}

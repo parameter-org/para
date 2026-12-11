@@ -1,0 +1,31 @@
+/* Parameter's look: ink on warm paper, a serif for structure and a sans for
+   reading. The app (src/app.css) and the docs (docs/src/styles/parameter.css)
+   both build on these, so they cannot drift apart. */
+
+:root {
+  /* Paper to ink, light to dark. */
+  --tone-paper: #f4f3ef;
+  --tone-sheet: #eeede8;
+  --tone-wash: #e7e5e0;
+  --tone-line: #d8d6d0;
+  --tone-faint: #8a8984;
+  --tone-muted: #5e5d59;
+  --tone-soft: #3a3935;
+  --tone-ink: #1a1a18;
+
+  /* The same scale at night: warm charcoal, not blue-black. */
+  --night-paper: #1a1a18;
+  --night-sheet: #201f1d;
+  --night-wash: #262522;
+  --night-line: #3a3935;
+  --night-faint: #74726c;
+  --night-muted: #a19f98;
+  --night-soft: #cfcdc6;
+  --night-ink: #ecebe6;
+
+  /* Source Serif 4 and Source Sans 3 where they are loaded, as the docs do,
+     and the system's closest faces where they are not. */
+  --font-serif: "Source Serif 4 Variable", "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+  --font-sans: "Source Sans 3 Variable", "Avenir Next", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}

@@ -1,0 +1,758 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use parameter_course::{Answer, Check, Course, Error, Question, Topic};
+
+use crate::err;
+use crate::scheduler::{self, Attempt, Graph, Kind, PASSES, Replay, TopicSpec};
+
+/// Where a topic stands for the learner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Status {
+    Locked,
+    New,
+    Learning,
+    Due,
+    Retained,
+}
+
+/// What the app shows beside the session: each topic and where it stands.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CourseSnapshot {
+    pub title: String,
+    /// In teach order: by depth, then by title.
+    pub topics: Vec<TopicCard>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TopicCard {
+    /// The topic's name.
+    pub id: String,
+    pub title: String,
+    pub status: Status,
+    /// Days until this topic is due. Zero when it is due now. Null until it
+    /// is learned.
+    pub due_in_days: Option<f32>,
+    pub successes: u32,
+    pub attempts: u32,
+}
+
+/// The next thing to show: a question, and the lesson that goes with it.
+/// The page loads both by their course paths.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Step {
+    pub kind: Kind,
+    /// The lesson comes first: the topic is new to the learner.
+    pub show_lesson: bool,
+    pub has_lesson: bool,
+    pub topic: String,
+    pub title: String,
+    /// The course path of the topic file, which holds the lesson.
+    pub lesson_path: String,
+    pub question_id: String,
+    /// The course path of the question file.
+    pub prompt_path: String,
+    pub check: CheckView,
+    pub successes: u32,
+    pub attempts: u32,
+    /// Counted successes a topic needs before it is learned.
+    pub passes: u32,
+}
+
+/// What the app needs to draw the answer. The answer key stays here.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+#[ts(export)]
+pub enum CheckView {
+    Exact,
+    Choice {
+        choices: Vec<String>,
+    },
+    #[serde(rename = "self")]
+    SelfRate,
+    /// A component in the prompt reports the score.
+    Custom,
+}
+
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Reply {
+    pub question_id: String,
+    pub revealed: bool,
+    /// What the learner typed: an `exact` answer, or a `self` answer.
+    pub text: Option<String>,
+    /// The choice they picked.
+    pub choice: Option<String>,
+    /// From 0 to 1: the learner's judgment of a `self` answer, or what a
+    /// component reported. The check works out an `exact` or `choice` score
+    /// itself.
+    pub score: Option<f64>,
+    /// What a component says the learner did.
+    pub response: Option<String>,
+    /// Seconds from the question being shown to this reply.
+    pub duration: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Outcome {
+    pub logged: bool,
+    /// From 0 to 1, once the answer is graded.
+    pub score: Option<f64>,
+    /// Whether the score reached the question's pass mark.
+    pub passed: Option<bool>,
+    pub correct: Option<bool>,
+    /// The accepted answer or the criterion, as plain text.
+    pub criterion: Option<String>,
+}
+
+/// A course being studied: a loaded course, its graph, and the learner's log
+/// replayed. A session is opened once and then asked for one step after
+/// another. It never reads the course folder: the course was loaded before.
+pub struct Session {
+    course: Course,
+    retention: f32,
+    graph: Graph,
+    /// Where attempts are appended.
+    log_path: PathBuf,
+    /// The log, joined to the questions of this course. It is read once,
+    /// when the session is opened, and each new attempt is added to it.
+    log: Vec<Attempt>,
+    /// The log, replayed. Each new attempt is added to it, so a step or an
+    /// answer does not replay the log again.
+    replay: Replay,
+}
+
+impl Session {
+    /// Study a course. `log_path` is the attempt log to replay and append
+    /// to. `retention` is the learner's target, from 0.5 through 0.99.
+    pub fn open(course: Course, log_path: &Path, retention: f32) -> Result<Self, Error> {
+        scheduler::check_target(retention)?;
+        let graph = build_graph(&course.topics, &course.question_order)?;
+        let mut session = Self {
+            course,
+            retention,
+            log_path: log_path.to_path_buf(),
+            log: Vec::new(),
+            replay: Replay::new(&graph, &[])?,
+            graph,
+        };
+        session.log = session.joined_log()?;
+        session.replay = Replay::new(&session.graph, &session.log)?;
+        Ok(session)
+    }
+
+    /// The course this session studies.
+    pub fn course(&self) -> &Course {
+        &self.course
+    }
+
+    /// The log as it was read and joined to the course (Attempt log 1), with
+    /// each attempt added since. Lines that join no question are left out.
+    pub fn attempts(&self) -> &[Attempt] {
+        &self.log
+    }
+
+    /// The log, with each line joined to the questions it is about in the
+    /// current course.
+    ///
+    /// The logged string is the question's name: its topic's name, then its
+    /// path under the topic. A question that is still there is itself. A
+    /// topic that moved is followed through the course's `parameter.lock`, so
+    /// a line can join several topics when one was split. A question that is
+    /// gone still names its topic, so the line credits that topic through
+    /// the topic's first question. A line whose topic is gone stays in the
+    /// file and takes no part in replay.
+    fn joined_log(&self) -> Result<Vec<Attempt>, Error> {
+        Ok(parameter_log::join(&self.course, parameter_log::read(&self.log_path)?))
+    }
+
+    #[cfg(test)]
+    fn resolve_logged(&self, logged: &str) -> Vec<String> {
+        parameter_log::resolve(&self.course, logged)
+    }
+
+    pub fn snapshot(&self, now: u64) -> Result<CourseSnapshot, Error> {
+        let progress = self.replay.progress(&self.graph, now, self.retention)?;
+        let mut cards = Vec::new();
+        for (id, topic) in &self.course.topics {
+            let view = &progress.topics[id];
+            let locked = topic.requires.iter().any(|required| !progress.topics[required].learned);
+            cards.push((
+                view.depth,
+                TopicCard {
+                    id: id.clone(),
+                    title: topic.title.clone(),
+                    status: status_of(view.learned, view.due, view.attempts, locked),
+                    due_in_days: view.due_in_days,
+                    successes: view.successes,
+                    attempts: view.attempts,
+                },
+            ));
+        }
+        cards.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.title.cmp(&right.1.title)));
+        Ok(CourseSnapshot {
+            title: self.course.manifest.title.clone(),
+            topics: cards.into_iter().map(|(_, card)| card).collect(),
+        })
+    }
+
+    pub fn current_step(&self, now: u64) -> Result<Option<Step>, Error> {
+        let Some(chosen) = self.replay.next_question(&self.graph, now, self.retention)? else {
+            return Ok(None);
+        };
+        let topic_id = &chosen.task.topic;
+        let view = self
+            .replay
+            .topic(&self.graph, topic_id, now, self.retention)?
+            .ok_or_else(|| err(format!("missing topic `{topic_id}`")))?;
+        let question = self
+            .course
+            .questions
+            .get(&chosen.task.question)
+            .ok_or_else(|| err(format!("missing question `{}`", chosen.task.question)))?;
+        let topic = &self.course.topics[topic_id];
+        Ok(Some(Step {
+            kind: chosen.task.kind,
+            show_lesson: chosen.task.kind == Kind::Teach && view.attempts == 0,
+            has_lesson: !topic.lesson.is_empty(),
+            topic: topic_id.clone(),
+            title: topic.title.clone(),
+            lesson_path: topic.lesson_path(),
+            question_id: question.id.clone(),
+            prompt_path: question.file.clone(),
+            check: check_view(question),
+            successes: view.successes,
+            attempts: view.attempts,
+            passes: PASSES,
+        }))
+    }
+
+    pub fn submit_attempt(&mut self, reply: &Reply, now: u64) -> Result<Outcome, Error> {
+        let chosen = self
+            .replay
+            .next_question(&self.graph, now, self.retention)?
+            .ok_or_else(|| err("nothing is due and nothing is ready to learn"))?;
+        if reply.question_id != chosen.task.question {
+            return Err(err("that is not the current question"));
+        }
+        let question = self
+            .course
+            .questions
+            .get(&reply.question_id)
+            .ok_or_else(|| err(format!("missing question `{}`", reply.question_id)))?;
+        if reply.revealed {
+            return Ok(Outcome {
+                criterion: question.check.answer_text(),
+                ..Outcome::default()
+            });
+        }
+        let graded = question.check.grade(
+            &Answer {
+                text: reply.text.clone(),
+                choice: reply.choice.clone(),
+                score: reply.score,
+                response: reply.response.clone(),
+            },
+            question.pass,
+        )?;
+        let (Some(score), Some(passed)) = (graded.score, graded.passed) else {
+            // A `self` answer waits for the learner's judgment.
+            return Ok(Outcome {
+                criterion: graded.criterion,
+                ..Outcome::default()
+            });
+        };
+        let attempt = Attempt {
+            at: now,
+            question: reply.question_id.clone(),
+            score,
+            passed,
+            response: graded.response,
+            duration: reply.duration.filter(|seconds| seconds.is_finite() && *seconds >= 0.0),
+            effort: None,
+        };
+        parameter_log::append(&self.log_path, &attempt)?;
+        // An attempt dated before the latest one, after the clock was set
+        // back, has its place earlier in the replay.
+        if self.replay.push(&self.graph, &attempt).is_err() {
+            self.log.push(attempt);
+            self.replay = Replay::new(&self.graph, &self.log)?;
+        } else {
+            self.log.push(attempt);
+        }
+        Ok(Outcome {
+            logged: true,
+            score: Some(score),
+            passed: Some(passed),
+            correct: graded.correct,
+            criterion: graded.criterion,
+        })
+    }
+}
+
+fn build_graph(
+    topics: &BTreeMap<String, Topic>,
+    question_order: &BTreeMap<String, Vec<String>>,
+) -> Result<Graph, Error> {
+    let mut specs = Vec::new();
+    for (id, topic) in topics {
+        let questions = question_order.get(id).cloned().unwrap_or_default();
+        if questions.is_empty() {
+            return Err(err(format!("topic `{id}` has no questions")));
+        }
+        specs.push(TopicSpec {
+            id: id.clone(),
+            requires: topic.requires.clone(),
+            questions,
+            order: topic.order,
+        });
+    }
+    Graph::new(specs)
+}
+
+fn check_view(question: &Question) -> CheckView {
+    match &question.check {
+        Check::Exact { .. } => CheckView::Exact,
+        Check::Choice { choices, .. } => CheckView::Choice {
+            choices: choices.clone(),
+        },
+        Check::SelfRate { .. } => CheckView::SelfRate,
+        Check::Custom => CheckView::Custom,
+    }
+}
+
+fn status_of(learned: bool, due: bool, attempts: u32, locked: bool) -> Status {
+    if learned && due {
+        Status::Due
+    } else if learned {
+        Status::Retained
+    } else if locked && attempts == 0 {
+        Status::Locked
+    } else if attempts == 0 {
+        Status::New
+    } else {
+        Status::Learning
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// The log of a course a test wrote is inside it. An example course is
+    /// only read, so its log is a file that does not exist.
+    fn log_of(root: &Path) -> PathBuf {
+        if root.starts_with(std::env::temp_dir()) {
+            root.join(".parameter/attempts.jsonl")
+        } else {
+            std::env::temp_dir().join("parameter-no-log/attempts.jsonl")
+        }
+    }
+
+    fn open(root: &Path) -> Result<Session, Error> {
+        let (course, diagnostics) = Course::load(root);
+        let course = course.ok_or_else(|| {
+            let first = diagnostics.into_iter().next().map(|d| d.message);
+            err(first.unwrap_or_else(|| "the course did not load".into()))
+        })?;
+        Session::open(course, &log_of(root), 0.9)
+    }
+
+    fn snapshot(root: &Path, now: u64) -> Result<CourseSnapshot, Error> {
+        open(root)?.snapshot(now)
+    }
+
+    fn current_step(root: &Path, now: u64) -> Result<Option<Step>, Error> {
+        open(root)?.current_step(now)
+    }
+
+    fn submit_attempt(root: &Path, reply: &Reply, now: u64) -> Result<Outcome, Error> {
+        open(root)?.submit_attempt(reply, now)
+    }
+
+    /// A private log in an example course can be from a real sitting.
+    /// Replay rejects an attempt dated after `now`.
+    fn wall_now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0)
+    }
+
+    fn topic(root: &Path, name: &str, header: &str, lesson: &str) {
+        let dir = root.join("src").join(name);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("topic.mdx"), format!("+++\n{header}+++\n\n{lesson}\n")).unwrap();
+    }
+
+    fn question(root: &Path, path: &str, check: &str, prompt: &str) {
+        let file = root.join(format!("src/{path}/question.mdx"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, format!("+++\n{check}+++\n\n{prompt}\n")).unwrap();
+    }
+
+    fn write_course(root: &Path) {
+        let _ = fs::remove_dir_all(root);
+        fs::create_dir_all(root.join("src/components")).unwrap();
+        fs::write(root.join("parameter.toml"), "[course]\ntitle = \"Sums\"\nformat = 7\n").unwrap();
+        fs::write(
+            root.join("src/components/Tap.tsx"),
+            "import { useAttempt } from \"parameter\"\nexport default function Tap() {\n  const { submit } = useAttempt()\n  return <button onClick={() => submit(1)}>yes</button>\n}\n",
+        )
+        .unwrap();
+        topic(root, "early", "", "Add small numbers.");
+        topic(
+            root,
+            "late",
+            "requires = [\"early\"]\n",
+            "Use the sum inside a larger problem.",
+        );
+        question(
+            root,
+            "early/01-sum",
+            "kind = \"exact\"\naccept = [\"5\"]\n",
+            "What is 2 + 3?",
+        );
+        question(
+            root,
+            "early/02-sign",
+            "kind = \"choice\"\nchoices = [\"5\", \"-5\"]\nanswer = \"-5\"\n",
+            "What is 4 + −9?",
+        );
+        question(
+            root,
+            "late/01-use",
+            "kind = \"self\"\ncriterion = \"The same operation is done to both sides.\"\n",
+            "Explain the step.",
+        );
+        question(
+            root,
+            "late/02-tap",
+            "kind = \"custom\"\n",
+            "import Tap from \"@course/components/Tap.tsx\"\n\n<Tap />",
+        );
+    }
+
+    #[test]
+    fn the_host_follows_the_next_question_and_a_reveal_writes_nothing() {
+        let root = std::env::temp_dir().join(format!("para-session-{}", std::process::id()));
+        write_course(&root);
+        let step = current_step(&root, 1_000).unwrap().unwrap();
+        assert_eq!(step.topic, "early");
+        assert_eq!(step.kind, Kind::Teach);
+        assert!(step.show_lesson);
+        let revealed = submit_attempt(
+            &root,
+            &Reply {
+                question_id: step.question_id.clone(),
+                revealed: true,
+                text: None,
+                choice: None,
+                score: None,
+                response: None,
+                duration: None,
+            },
+            1_001,
+        )
+        .unwrap();
+        assert!(!revealed.logged);
+        assert!(
+            !snapshot(&root, 1_002)
+                .unwrap()
+                .topics
+                .iter()
+                .any(|card| card.attempts > 0 && card.id == "early")
+                || snapshot(&root, 1_002)
+                    .unwrap()
+                    .topics
+                    .iter()
+                    .find(|card| card.id == "early")
+                    .unwrap()
+                    .attempts
+                    == 0
+        );
+
+        let wrong = submit_attempt(
+            &root,
+            &Reply {
+                question_id: "late/use".into(),
+                revealed: false,
+                text: Some("no".into()),
+                choice: None,
+                score: Some(1.0),
+                response: None,
+                duration: None,
+            },
+            1_003,
+        );
+        assert!(wrong.is_err());
+
+        let step = current_step(&root, 1_004).unwrap().unwrap();
+        assert!(matches!(step.check, CheckView::Exact));
+        let graded = submit_attempt(
+            &root,
+            &Reply {
+                question_id: step.question_id,
+                revealed: false,
+                text: Some("5".into()),
+                choice: None,
+                score: Some(0.0),
+                response: None,
+                duration: Some(3.5),
+            },
+            1_005,
+        )
+        .unwrap();
+        assert!(graded.logged);
+        assert_eq!((graded.score, graded.passed), (Some(1.0), Some(true)));
+        let early = snapshot(&root, 1_006)
+            .unwrap()
+            .topics
+            .into_iter()
+            .find(|card| card.id == "early")
+            .unwrap();
+        assert_eq!(early.successes, 1);
+        assert!(!matches!(early.status, Status::Due | Status::Retained));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn three_successes_write_a_memory_and_then_the_next_topic_is_taught() {
+        let root = std::env::temp_dir().join(format!("parameter-master-{}", std::process::id()));
+        write_course(&root);
+        let mut now = 10_u64;
+        for _ in 0..3 {
+            let step = current_step(&root, now).unwrap().unwrap();
+            assert_eq!(step.topic, "early");
+            let (text, choice) = match &step.check {
+                CheckView::Exact => (Some("5".to_string()), None),
+                CheckView::Choice { .. } => (None, Some("-5".to_string())),
+                other => panic!("early only has exact and choice, got {other:?}"),
+            };
+            let graded = submit_attempt(
+                &root,
+                &Reply {
+                    question_id: step.question_id,
+                    revealed: false,
+                    text,
+                    choice,
+                    score: Some(0.0),
+                    response: None,
+                    duration: Some(3.5),
+                },
+                now,
+            )
+            .unwrap();
+            assert_eq!((graded.score, graded.passed), (Some(1.0), Some(true)));
+            now += 1;
+        }
+        let step = current_step(&root, now).unwrap().unwrap();
+        assert_eq!(step.topic, "late");
+        assert_eq!(step.kind, Kind::Teach);
+        let self_pending = submit_attempt(
+            &root,
+            &Reply {
+                question_id: step.question_id.clone(),
+                revealed: false,
+                text: Some("both sides".into()),
+                choice: None,
+                score: None,
+                response: None,
+                duration: None,
+            },
+            now + 1,
+        )
+        .unwrap();
+        assert!(!self_pending.logged);
+        assert!(self_pending.criterion.unwrap().contains("both sides"));
+        let still = current_step(&root, now + 2).unwrap().unwrap();
+        assert_eq!(still.question_id, step.question_id);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_equations_course_loads_its_graph() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/equations");
+        let now = wall_now();
+        let snap = snapshot(&root, now).unwrap();
+        assert_eq!(snap.topics.len(), 6);
+        let session = open(&root).unwrap();
+        let course = session.course();
+        assert_eq!(
+            course.topics["solving/both-sides"].requires,
+            vec!["solving/two-step", "foundations/equality"]
+        );
+        // The folder is `02-solving/01-one-step`. The numbers order it and are not in its name.
+        assert_eq!(course.topics["solving/one-step"].dir, "src/02-solving/01-one-step");
+        assert!(matches!(
+            course.questions["foundations/equality/keep-it-level"].check,
+            Check::Custom
+        ));
+        assert!(!course.topics.contains_key("solving/inequalities"));
+        assert_eq!(course.topics["solving/one-step"].title, "One-step equations");
+        let step = current_step(&root, now).unwrap().unwrap();
+        assert_eq!(step.topic, "foundations/integers");
+        assert_eq!(step.kind, Kind::Teach);
+        assert!(step.show_lesson);
+        assert!(matches!(step.check, CheckView::Exact));
+    }
+
+    #[test]
+    fn the_intervals_course_loads_its_graph() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/intervals");
+        let now = wall_now();
+        let snap = snapshot(&root, now).unwrap();
+        assert_eq!(snap.topics.len(), 4);
+        let session = open(&root).unwrap();
+        let course = session.course();
+        assert!(course.question_order.values().all(|questions| questions.len() == 3));
+        assert!(course.topics["frame"].requires.contains(&"fifth".to_string()));
+        assert!(matches!(
+            course.questions["higher/hear-the-higher"].check,
+            Check::Custom
+        ));
+        assert!(matches!(course.questions["fifth/hear-the-fifth"].check, Check::Custom));
+        let step = current_step(&root, now).unwrap().unwrap();
+        assert_eq!(step.topic, "higher");
+        assert_eq!(step.kind, Kind::Teach);
+        assert!(step.show_lesson);
+        assert!(step.has_lesson);
+        assert_eq!(step.lesson_path, "src/01-higher/topic.mdx");
+        assert_eq!(step.prompt_path, "src/01-higher/01-which-is-higher/question.mdx");
+        assert!(matches!(step.check, CheckView::Exact));
+        let octave = snap.topics.iter().find(|card| card.id == "octave").unwrap();
+        assert_eq!(octave.status, Status::Locked);
+    }
+
+    #[test]
+    fn a_partial_last_line_is_not_an_attempt() {
+        let root = std::env::temp_dir().join(format!("parameter-partial-{}", std::process::id()));
+        write_course(&root);
+        let path = root.join(".parameter/attempts.jsonl");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "{\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"at\":2,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}",
+        )
+        .unwrap();
+        let early = snapshot(&root, 10)
+            .unwrap()
+            .topics
+            .into_iter()
+            .find(|card| card.id == "early")
+            .unwrap();
+        assert_eq!(early.successes, 1);
+        assert_eq!(early.attempts, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_renamed_topic_starts_over_and_a_line_for_a_gone_topic_is_left_out() {
+        let root = std::env::temp_dir().join(format!("parameter-move-{}", std::process::id()));
+        write_course(&root);
+        let path = root.join(".parameter/attempts.jsonl");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "{\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"at\":2,\"question\":\"gone/01\",\"score\":1,\"passed\":true}\n",
+        )
+        .unwrap();
+        fs::rename(root.join("src/early"), root.join("src/sums")).unwrap();
+        topic(&root, "late", "requires = [\"sums\"]\n", "Later.");
+        // A topic's name is its path, so a renamed topic is a new topic. The
+        // lines for names that are not in the course are left out, and the
+        // course still loads.
+        let snap = snapshot(&root, 10).unwrap();
+        let sums = snap.topics.iter().find(|card| card.id == "sums").unwrap();
+        assert_eq!(sums.attempts, 0);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_topic_the_lock_file_says_moved_keeps_its_progress_and_a_split_credits_each_part() {
+        let root = std::env::temp_dir().join(format!("parameter-lock-{}", std::process::id()));
+        write_course(&root);
+        let path = root.join(".parameter/attempts.jsonl");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let first = open(&root).unwrap().course().question_order["early"][0].clone();
+        fs::write(
+            &path,
+            format!("{{\"at\":1,\"question\":\"{first}\",\"score\":1,\"passed\":true}}\n"),
+        )
+        .unwrap();
+        // `early` became `sums`, which was later split into `sums` and `carries`.
+        fs::rename(root.join("src/early"), root.join("src/sums")).unwrap();
+        topic(&root, "late", "requires = [\"sums\"]\n", "Later.");
+        topic(&root, "carries", "", "Carry the ten.");
+        question(&root, "carries/one", "kind = \"exact\"\naccept = [\"1\"]\n", "Carry?");
+        fs::write(
+            root.join("parameter.lock"),
+            "[[moved]]\nfrom = \"early\"\nto = [\"sums\", \"carries\"]\n",
+        )
+        .unwrap();
+        let session = open(&root).unwrap();
+        let joined: Vec<&str> = session.attempts().iter().map(|a| a.question.as_str()).collect();
+        let renamed = first.replacen("early", "sums", 1);
+        assert_eq!(joined, vec![renamed.as_str(), "carries/one"]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_question_in_a_group_is_joined_by_its_whole_path() {
+        let root = std::env::temp_dir().join(format!("parameter-deep-{}", std::process::id()));
+        write_course(&root);
+        question(
+            &root,
+            "early/harder/carry",
+            "kind = \"exact\"\naccept = [\"12\"]\n",
+            "What is 7 + 5?",
+        );
+        let course = open(&root).unwrap();
+        // The topic is the longest start of the name that is a topic. A
+        // question that is gone counts for its topic's first question.
+        assert_eq!(course.resolve_logged("early/harder/carry"), vec!["early/harder/carry"]);
+        assert_eq!(
+            course.resolve_logged("early/harder/gone"),
+            vec![course.course().question_order["early"][0].clone()]
+        );
+        assert!(course.resolve_logged("nowhere/harder/carry").is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_deleted_question_keeps_credit_on_its_topic() {
+        let root = std::env::temp_dir().join(format!("parameter-drop-{}", std::process::id()));
+        write_course(&root);
+        let path = root.join(".parameter/attempts.jsonl");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "{\"at\":1,\"question\":\"early/02-sign\",\"score\":1,\"passed\":true}\n",
+        )
+        .unwrap();
+        fs::remove_dir_all(root.join("src/early/02-sign")).unwrap();
+        let early = snapshot(&root, 10)
+            .unwrap()
+            .topics
+            .into_iter()
+            .find(|card| card.id == "early")
+            .unwrap();
+        assert_eq!(early.attempts, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+}

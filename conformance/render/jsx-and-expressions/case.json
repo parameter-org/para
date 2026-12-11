@@ -1,0 +1,5 @@
+{
+  "about": "Lowercase tags are HTML elements, written as JSX. An expression in braces is evaluated, and a JSX comment shows nothing.",
+  "body": "body.mdx",
+  "html": "expected.html"
+}

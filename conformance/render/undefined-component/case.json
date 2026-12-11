@@ -1,0 +1,5 @@
+{
+  "about": "A component that is neither imported nor defined is an error when the body is rendered.",
+  "body": "body.mdx",
+  "error": "render"
+}

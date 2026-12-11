@@ -1,0 +1,10 @@
+# The history of this course's topic names, so that a learner's progress
+# follows a topic that moves. Written by `parameter lock`. Do not edit it
+# by hand, and commit it with the course.
+
+# The topics when this file was last written, with their questions.
+[topics]
+"fifth" = ["a-fifth-above-c", "a-fifth-up", "hear-the-fifth"]
+"frame" = ["frame-on-d", "the-middle-note", "which-stack"]
+"higher" = ["hear-the-higher", "higher-of-two", "which-is-higher"]
+"octave" = ["an-octave-up", "in-a-sentence", "the-factor"]

@@ -1,0 +1,12 @@
+# The history of this course's topic names, so that a learner's progress
+# follows a topic that moves. Written by `parameter lock`. Do not edit it
+# by hand, and commit it with the course.
+
+# The topics when this file was last written, with their questions.
+[topics]
+"foundations/equality" = ["add-to-one-side", "keep-it-level", "subtract-from-both", "what-it-claims"]
+"foundations/integers" = ["negative-plus-positive", "positive-plus-negative", "say-the-sum", "two-negatives", "two-negatives-again"]
+"solving/both-sides" = ["collect-then-divide", "more-x-on-the-right", "x-on-both-sides"]
+"solving/like-terms" = ["a-bare-letter", "subtracting", "three-x-and-two-x"]
+"solving/one-step" = ["undo-adding", "undo-multiplying", "undo-subtracting"]
+"solving/two-step" = ["a-half", "add-then-multiply", "constant-first", "subtract-then-multiply"]

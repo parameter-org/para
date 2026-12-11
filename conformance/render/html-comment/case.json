@@ -1,0 +1,5 @@
+{
+  "about": "An HTML comment is not MDX. A comment is written `{/* \u2026 */}`.",
+  "body": "body.mdx",
+  "error": "compile"
+}

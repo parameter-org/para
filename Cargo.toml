@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "src-tauri"]
+
+# Every crate takes these, so a version or an edition is changed in one place.
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+# Para is a player of Parameter courses. It reads, checks, and builds a course
+# with the Parameter crates, pinned here to one commit of the standard. To move
+# to a newer one, change the rev in all three, run `npm run sync`, and run
+# every check.
+parameter-course = { git = "https://github.com/parameter-org/parameter", rev = "c543e43388647b24a0b3c84dee6fa3c9bffb12a4" }
+parameter-compiler = { git = "https://github.com/parameter-org/parameter", rev = "c543e43388647b24a0b3c84dee6fa3c9bffb12a4" }
+parameter-log = { git = "https://github.com/parameter-org/parameter", rev = "c543e43388647b24a0b3c84dee6fa3c9bffb12a4" }
+
+para-study = { path = "crates/para-study" }
+
+fsrs = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

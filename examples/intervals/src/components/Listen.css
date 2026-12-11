@@ -1,0 +1,8 @@
+/* The play button is the main thing on its card, so it is filled. */
+
+.listen-play {
+  background: var(--parameter-ink);
+  border-color: transparent;
+  color: var(--parameter-bg);
+  font-weight: 600;
+}
