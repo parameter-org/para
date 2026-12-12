@@ -3218,7 +3218,7 @@ dependencies = [
 [[package]]
 name = "parameter-compiler"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#88a574172a771a37ecb9556e7a09607da2f39e51"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#bc253e7c9df8e683fc0db430310c607de15534c0"
 dependencies = [
  "oxc",
  "parameter-course",
@@ -3232,7 +3232,7 @@ dependencies = [
 [[package]]
 name = "parameter-course"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#88a574172a771a37ecb9556e7a09607da2f39e51"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#bc253e7c9df8e683fc0db430310c607de15534c0"
 dependencies = [
  "mime_guess",
  "serde",
@@ -3243,8 +3243,9 @@ dependencies = [
 [[package]]
 name = "parameter-log"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#88a574172a771a37ecb9556e7a09607da2f39e51"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#bc253e7c9df8e683fc0db430310c607de15534c0"
 dependencies = [
+ "dirs",
  "parameter-course",
  "serde",
  "serde_json",
@@ -4778,7 +4779,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
