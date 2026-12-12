@@ -59,6 +59,10 @@ export function smokeEnabled(): Promise<boolean> {
   return invoke<boolean>("smoke_enabled");
 }
 
+export function smokeConformanceCourse(): Promise<string | null> {
+  return invoke<string | null>("smoke_conformance_course");
+}
+
 export function smokeReport(passed: boolean, report: string): Promise<void> {
   return invoke<void>("smoke_report", { passed, report });
 }

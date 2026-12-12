@@ -26,6 +26,7 @@ fn main() {
             commands::course_build,
             commands::smoke_enabled,
             commands::smoke_report,
+            commands::smoke_conformance_course,
         ])
         .run(tauri::generate_context!())
         .expect("error while running parameter");

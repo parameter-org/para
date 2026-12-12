@@ -21,3 +21,7 @@ It starts by asking for a course: one of the two that ship with it, or any folde
 - [Limits](docs/limits.md): what is not built.
 
 [AGENTS.md](AGENTS.md) maps the repository, for anyone changing it.
+
+## Licence
+
+Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT licence](LICENSE-MIT), at your option. A contribution you submit for inclusion is licensed the same way, with no other terms.

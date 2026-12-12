@@ -4,7 +4,7 @@
   "description": "Para: a desktop player for Parameter courses",
   "type": "module",
   "private": true,
-  "license": "MIT",
+  "license": "MIT OR Apache-2.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

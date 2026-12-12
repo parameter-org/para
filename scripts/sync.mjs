@@ -3,6 +3,8 @@
 // version of the standard:
 //
 // - the example courses Para ships, into examples/
+// - the Player API's conformance course, into conformance/player, which `npm run check:app`
+//   opens in the real window
 //
 // CI fails when the copies here differ from the pinned version. The description of the
 // `parameter` module is not copied: it is the package @parameter-org/types.
@@ -34,4 +36,7 @@ if (!existsSync(source)) {
 const target = join(here, "examples");
 rmSync(target, { recursive: true, force: true });
 cpSync(source, target, { recursive: true });
-console.log(`copied the example courses from ${repository}`);
+const player = join(here, "conformance/player");
+rmSync(player, { recursive: true, force: true });
+cpSync(join(repository, "conformance/player"), player, { recursive: true });
+console.log(`copied the example courses and the player conformance course from ${repository}`);

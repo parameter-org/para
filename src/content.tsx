@@ -3,7 +3,7 @@
 // its module and rendering the component it exports.
 
 import * as React from "react";
-import { courseUrl, linkUrl } from "./course";
+import { courseUrl } from "./course";
 
 type Body = React.ComponentType<{ components?: Record<string, unknown> }>;
 
@@ -43,19 +43,10 @@ class Boundary extends React.Component<{ path: string; children: React.ReactNode
 /** One lesson or prompt of the open course. `path` is the course path of its file. */
 export const CourseContent = React.memo(function CourseContent({ path }: { path: string }) {
   const Body = bodyAt(path);
-  // A Markdown image names a file in the course, from the file the image is written in.
-  const components = React.useMemo(
-    () => ({
-      img({ src, alt, ...rest }: React.ImgHTMLAttributes<HTMLImageElement>) {
-        return <img {...rest} src={linkUrl(path, typeof src === "string" ? src : "")} alt={alt ?? ""} />;
-      },
-    }),
-    [path],
-  );
   return (
     <Boundary key={path} path={path}>
       <React.Suspense fallback={null}>
-        <Body components={components} />
+        <Body />
       </React.Suspense>
     </Boundary>
   );

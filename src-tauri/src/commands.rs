@@ -289,6 +289,15 @@ pub fn smoke_enabled() -> bool {
     settings::self_check()
 }
 
+/// The Player API's conformance course, which the self-check opens after the
+/// examples. It is in the repository, copied there by `npm run sync`, and
+/// only a development build started to check itself has it.
+#[tauri::command]
+pub fn smoke_conformance_course() -> Option<String> {
+    let course = Path::new(env!("CARGO_MANIFEST_DIR")).join("../conformance/player/course");
+    (settings::self_check() && course.is_dir()).then(|| course.to_string_lossy().into_owned())
+}
+
 /// The end of a self-check: print what the page saw and exit.
 #[tauri::command]
 pub fn smoke_report(passed: bool, report: String, app: AppHandle) {

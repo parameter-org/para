@@ -1,10 +1,63 @@
 // The app checking itself. Started with PARA_SMOKE set, the app starts with no course,
-// chooses the Intervals example, goes through whatever the scheduler gives it first,
-// reports what it saw to the process, and exits. It is the one check that runs the real
-// window: the chooser, the build, the course scheme, and the session together.
+// chooses the Intervals example, goes through whatever the scheduler gives it first, then
+// opens Parameter's player conformance course and renders each of its lessons, reports
+// what it saw to the process, and exits. It is the one check that runs the real window:
+// the chooser, the build, the course scheme, the session, and the Player API together.
 
-import { explain, smokeEnabled, smokeReport } from "./api";
+import * as React from "react";
+import { createRoot } from "react-dom/client";
+import { explain, openCourse, smokeConformanceCourse, smokeEnabled, smokeReport } from "./api";
+import { CourseContent } from "./content";
 import { courseUrl } from "./course";
+
+// The lessons of the conformance course. Each checks part of the Player API as it is shown,
+// and marks every check `data-conformance="pass"`, `"fail"`, or `"waiting"`.
+const CONFORMANCE_LESSONS = ["src/01-the-module/topic.mdx", "src/02-files/topic.mdx", "src/03-styling/topic.mdx"];
+const STAGE = "parameter-smoke-stage";
+
+/** Render each lesson of the conformance course off screen, and say what its checks found. */
+async function conformance(lines: string[]): Promise<void> {
+  // The course is open once its first card is on screen.
+  await until(() => current(".paper p, .prompt p"), "the conformance course's first card");
+  const host = document.createElement("div");
+  host.style.cssText = "position: absolute; left: -10000px; top: 0; width: 600px";
+  document.body.append(host);
+  const root = createRoot(host);
+  // Each lesson in a box of its own, so the check waits until every lesson has loaded.
+  root.render(
+    React.createElement(
+      React.Fragment,
+      null,
+      CONFORMANCE_LESSONS.map((path) =>
+        React.createElement(
+          "section",
+          { key: path, "data-lesson": path },
+          React.createElement(CourseContent, { path }),
+        ),
+      ),
+    ),
+  );
+  const checks = () => [...host.querySelectorAll<HTMLElement>("[data-conformance]")];
+  await until(() => {
+    const lessons = [...host.querySelectorAll("[data-lesson]")];
+    const loaded =
+      lessons.length === CONFORMANCE_LESSONS.length &&
+      lessons.every((lesson) => lesson.querySelector("[data-conformance], .error"));
+    return loaded && !checks().some((check) => check.dataset.conformance === "waiting");
+  }, "every conformance check");
+  const total = checks().length;
+  const failed = checks()
+    .filter((check) => check.dataset.conformance !== "pass")
+    .map((check) => check.textContent);
+  const shown = host.querySelector(".error");
+  root.unmount();
+  host.remove();
+  if (shown) throw new Error(`a conformance lesson could not be shown: ${shown.textContent}`);
+  if (failed.length > 0) {
+    throw new Error(`the Player API conformance checks failed: ${failed.join("; ")}`);
+  }
+  lines.push(`player conformance: all ${total} checks in the lessons passed`);
+}
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -22,8 +75,15 @@ const press = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown",
 
 export async function smoke(): Promise<void> {
   if (!(await smokeEnabled())) return;
-  const lines: string[] = [];
+  const lines: string[] = JSON.parse(sessionStorage.getItem(STAGE) ?? "[]");
   try {
+    if (lines.length > 0) {
+      // The second stage, after the page reloaded with the conformance course open.
+      sessionStorage.removeItem(STAGE);
+      await conformance(lines);
+      await smokeReport(true, lines.join("\n"));
+      return;
+    }
     const first = await until(
       () => current(".paper p, .prompt p") ?? document.querySelector<HTMLElement>(".courses button"),
       "the chooser or the first card",
@@ -138,7 +198,14 @@ export async function smoke(): Promise<void> {
     if (!click.defaultPrevented) throw new Error("a link to a file was left to move the window");
     lines.push("a link to a file stays in the app");
 
-    await smokeReport(true, lines.join("\n"));
+    // Then the conformance course. Opening a course reloads the page, and the check goes on
+    // there with what it has seen so far.
+    const course = await smokeConformanceCourse();
+    if (!course) throw new Error("the player conformance course is missing: run `npm run sync`");
+    const problems = (await openCourse(course)).filter((found) => found.severity === "error");
+    if (problems.length > 0) throw new Error(`the conformance course does not open: ${problems[0].message}`);
+    sessionStorage.setItem(STAGE, JSON.stringify(lines));
+    window.location.reload();
   } catch (reason) {
     lines.push(`failed: ${explain(reason)}`);
     await smokeReport(false, lines.join("\n"));

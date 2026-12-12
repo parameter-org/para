@@ -2773,6 +2773,7 @@ checksum = "9cb09260c3188ce5a0a67f9d98e9a8c9ac16c87814b0f6b075b7be6256cae06e"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
+ "oxc_ast_visit",
  "oxc_codegen",
  "oxc_diagnostics",
  "oxc_parser",
@@ -3216,7 +3217,7 @@ dependencies = [
 [[package]]
 name = "parameter-compiler"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2a02d5ba5d2a66964db4f49e026cf88f02540fb1"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2b5de362ada9d9a568f81a51dc1331ec145be34a"
 dependencies = [
  "oxc",
  "parameter-course",
@@ -3230,17 +3231,18 @@ dependencies = [
 [[package]]
 name = "parameter-course"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2a02d5ba5d2a66964db4f49e026cf88f02540fb1"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2b5de362ada9d9a568f81a51dc1331ec145be34a"
 dependencies = [
  "mime_guess",
  "serde",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]
 name = "parameter-log"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2a02d5ba5d2a66964db4f49e026cf88f02540fb1"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2b5de362ada9d9a568f81a51dc1331ec145be34a"
 dependencies = [
  "parameter-course",
  "serde",
@@ -4955,6 +4957,7 @@ dependencies = [
  "indexmap 2.14.2",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

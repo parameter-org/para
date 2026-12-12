@@ -66,7 +66,7 @@ A graded reply appends one line to the log, as [Attempt log 2](https://github.co
 | `course_snapshot` | The course's title and a [label](./using.md#topic-labels) for each topic. |
 | `course_build` | Builds the open course. |
 | `current_step`, `submit_attempt` | A step and a reply. |
-| `smoke_enabled`, `smoke_report` | The self-check below: whether to run it, and what it saw. They do anything only in a development build started by `npm run check:app`. |
+| `smoke_enabled`, `smoke_report`, `smoke_conformance_course` | The self-check below: whether to run it, and what it saw. They do anything only in a development build started by `npm run check:app`. |
 
 The types of everything that crosses this boundary are written once, in Rust. `cargo test` writes the matching TypeScript into `src/bindings`. The JSON uses camelCase names. The log file does not.
 
@@ -93,11 +93,11 @@ A component in a lesson or a question is part of the page. It gets the pointer a
 
 Opening is reading every file of the course, then one replay. An answer is almost all the write to disk: the line is flushed before the answer counts, and that time varies from run to run.
 
-The table leaves out compiling MDX, which the page does. `npm run check:app` prints how long the real window took to reach the first card. For the Intervals example in a development build that is about 80 ms.
+The table leaves out compiling MDX, which the process does when it builds the course. `npm run check:app` prints how long the real window took to reach the first card. For the Intervals example in a development build that is about 80 ms.
 
 ## Checking the app
 
-`npm run check:app` starts the real app with no course open, chooses the example course, goes from the first lesson to the first question, answers it, and moves on. It also checks that a course's stylesheet reaches the page and that a link to a file does not move the window. Then it exits with what it saw and how long the first card took. It is the check that the chooser, the page, the course scheme, and the session work together. It keeps its progress in a temporary folder, and it is only in a development build. The script is `src/smoke.ts`.
+`npm run check:app` starts the real app with no course open, chooses the example course, goes from the first lesson to the first question, answers it, and moves on. It also checks that a course's stylesheet reaches the page and that a link to a file does not move the window. Then it opens Parameter's player conformance course, renders each of its lessons, and fails if any of their checks of the Player API does not pass. Then it exits with what it saw and how long the first card took. It is the check that the chooser, the page, the course scheme, and the session work together. It keeps its progress in a temporary folder, and it is only in a development build. The script is `src/smoke.ts`.
 
 ## Serving
 

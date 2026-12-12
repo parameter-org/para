@@ -1,0 +1,9 @@
+# The history of this course's topic names, so that a learner's progress
+# follows a topic that moves. Written by `parameter lock`. Do not edit it
+# by hand, and commit it with the course.
+
+# The topics when this file was last written, with their questions.
+[topics]
+"files" = ["seen"]
+"styling" = ["looks"]
+"the-module" = ["first-report-counts", "keys", "submit"]

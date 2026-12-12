@@ -1,0 +1,4 @@
+[course]
+title = "Player conformance"
+description = "Open this course in a player. Every check on every card says pass when the player does what the Player API says."
+parameter = "0.1"
