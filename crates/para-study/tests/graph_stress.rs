@@ -7,7 +7,7 @@
 
 use std::time::Instant;
 
-use para_study::{Attempt, Grade, Graph, Kind, Next, PASSES, TopicSpec, graded, next_question, progress};
+use para_study::{Answer, Grade, Graph, Kind, Next, PASSES, TopicSpec, graded, next_question, progress};
 
 fn topic(id: &str, requires: &[&str], questions: &[&str]) -> TopicSpec {
     TopicSpec {
@@ -18,11 +18,11 @@ fn topic(id: &str, requires: &[&str], questions: &[&str]) -> TopicSpec {
     }
 }
 
-fn pass(question: &str, t: u64) -> Attempt {
+fn pass(question: &str, t: u64) -> Answer {
     graded(t, question, Grade::Good)
 }
 
-fn master(question: &str, start: u64) -> Vec<Attempt> {
+fn master(question: &str, start: u64) -> Vec<Answer> {
     (0..PASSES).map(|i| pass(question, start + u64::from(i))).collect()
 }
 
@@ -76,7 +76,7 @@ fn true_update(latent: &mut Latent, now: u64, success: bool) {
     latent.last = now;
 }
 
-fn jump_to_next_due(graph: &Graph, log: &[Attempt], now: u64) -> u64 {
+fn jump_to_next_due(graph: &Graph, log: &[Answer], now: u64) -> u64 {
     let view = progress(graph, log, now, 0.9).unwrap();
     let wait = view
         .topics
@@ -196,14 +196,14 @@ fn replaying_a_long_chain_stays_interactive() {
     let chosen = next_question(&graph, &log, now, 0.9).unwrap();
     let elapsed = started.elapsed();
     eprintln!(
-        "chain: topics={n} attempts={} progress+next_question={elapsed:?}",
+        "chain: topics={n} answers={} progress+next_question={elapsed:?}",
         log.len()
     );
     assert_eq!(view.topics.len(), n);
     assert!(chosen.is_some());
     assert!(
         elapsed.as_millis() < 1_500,
-        "progress+next_question on {n} topics and {} attempts took {elapsed:?}",
+        "progress+next_question on {n} topics and {} answers took {elapsed:?}",
         log.len()
     );
 }
@@ -243,7 +243,7 @@ fn a_mixed_question_pool_can_master_a_skill_it_never_tested() {
     let claimed = progress(&graph, &log, now, 0.9).unwrap().topics["skill"]
         .recall
         .unwrap();
-    let asked: Vec<_> = log.iter().map(|attempt| attempt.question.as_str()).collect();
+    let asked: Vec<_> = log.iter().map(|answer| answer.question.as_str()).collect();
     assert_eq!(asked, ["q0", "q1", "q2"]);
     // An untaught latent stays at the guess rate. The scheduler's memory says the
     // topic was just mastered.
@@ -351,9 +351,9 @@ fn a_false_order_is_invisible_until_a_probe_bypasses_the_gate() {
     let gated_failures = failures_before_both_latents(&gated, 0x6100);
     let flat_failures = failures_before_both_latents(&flat, 0x6100);
     eprintln!("requires gate: gated={gated_failures:?} flat={flat_failures:?}");
-    assert_eq!(gated_failures.late_attempts_before_early_memory, 0);
+    assert_eq!(gated_failures.late_answers_before_early_memory, 0);
     assert!(
-        flat_failures.late_attempts_before_early_memory > 8,
+        flat_failures.late_answers_before_early_memory > 8,
         "flat graph did not expose the missing prerequisite: {flat_failures:?}"
     );
     assert!(flat_failures.failures > gated_failures.failures);
@@ -362,7 +362,7 @@ fn a_false_order_is_invisible_until_a_probe_bypasses_the_gate() {
 #[derive(Debug)]
 struct GateRun {
     failures: u32,
-    late_attempts_before_early_memory: u32,
+    late_answers_before_early_memory: u32,
 }
 
 fn failures_before_both_latents(graph: &Graph, seed: u64) -> GateRun {
@@ -380,7 +380,7 @@ fn failures_before_both_latents(graph: &Graph, seed: u64) -> GateRun {
         successes: 0,
     };
     let mut failures = 0_u32;
-    let mut late_attempts_before_early_memory = 0_u32;
+    let mut late_answers_before_early_memory = 0_u32;
     let mut early_has_memory = false;
     for _ in 0..80 {
         if early.successes >= PASSES && late.successes >= PASSES {
@@ -392,7 +392,7 @@ fn failures_before_both_latents(graph: &Graph, seed: u64) -> GateRun {
         };
         let is_late = chosen.task.topic == "a_late";
         if is_late && !early_has_memory {
-            late_attempts_before_early_memory += 1;
+            late_answers_before_early_memory += 1;
         }
         let open = !is_late || early.successes >= PASSES;
         let latent = if is_late { &mut late } else { &mut early };
@@ -416,7 +416,7 @@ fn failures_before_both_latents(graph: &Graph, seed: u64) -> GateRun {
     }
     GateRun {
         failures,
-        late_attempts_before_early_memory,
+        late_answers_before_early_memory,
     }
 }
 

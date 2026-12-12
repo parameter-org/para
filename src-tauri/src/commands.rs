@@ -75,7 +75,7 @@ impl Addresses for Web {
 
     /// A module Para provides is written by its name. The import map in
     /// index.html says where each name is, so a course shares the page's own
-    /// React and player API.
+    /// React and Player API.
     fn app(&self, _importer: &str, module: &str) -> String {
         module.to_string()
     }
@@ -117,6 +117,21 @@ fn source_of(app: &AppHandle, root: &Path) -> String {
         return format!("{EXAMPLES_SOURCE}/{folder}");
     }
     parameter_course::source(root)
+}
+
+/// The version of the course in `root` that the log records: for a course
+/// that ships with the app, the commit of Parameter it was copied from, which
+/// `npm run sync` writes in `examples/VERSION`; for any other, the commit its
+/// checkout is at.
+fn version_of(app: &AppHandle, root: &Path) -> Option<String> {
+    let examples = examples_dir(app).ok().and_then(|dir| std::fs::canonicalize(dir).ok());
+    if let Some(examples) = examples
+        && root.starts_with(&examples)
+    {
+        let text = std::fs::read_to_string(examples.join("VERSION")).ok()?;
+        return Some(text.trim().to_string()).filter(|version| !version.is_empty());
+    }
+    parameter_course::revision(root)
 }
 
 /// The repository the example courses come from.
@@ -187,7 +202,8 @@ fn open_root(app: &AppHandle, open: &State<Open>, root: &Path) -> Result<Vec<wir
                 );
             }
             let writer = Writer::new(&dir, &device, "para").map_err(|error| error.to_string())?;
-            let session = Session::open(course, &source_of(app, &root), log, writer, retention)
+            let version = version_of(app, &root);
+            let session = Session::open(course, &source_of(app, &root), version, log, writer, retention)
                 .map_err(|error| error.to_string())?;
             settings::remember_course(app, Some(&root))?;
             Some(OpenCourse {
@@ -255,10 +271,21 @@ pub fn current_step(open: State<Open>) -> Result<Option<Step>, String> {
 }
 
 #[tauri::command]
-pub fn submit_attempt(reply: Reply, open: State<Open>) -> Result<Outcome, String> {
+pub fn submit_answer(reply: Reply, open: State<Open>) -> Result<Outcome, String> {
     with_open(&open, |open| {
         open.session
-            .submit_attempt(&reply, now_secs())
+            .submit_answer(&reply, now_secs())
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// Record that the lesson of `topic` was shown for `duration` seconds. The
+/// page calls this when the learner leaves a lesson.
+#[tauri::command]
+pub fn record_lesson(topic: String, duration: f64, open: State<Open>) -> Result<(), String> {
+    with_open(&open, |open| {
+        open.session
+            .record_lesson(&topic, duration, now_secs())
             .map_err(|e| e.to_string())
     })
 }

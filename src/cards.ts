@@ -1,4 +1,4 @@
-// The cards of a session, and what a card says about its attempt. Nothing here touches
+// The cards of a session, and what a card says about its answer. Nothing here touches
 // the screen, so all of it can be tested.
 
 import { dueIn } from "./text";
@@ -22,7 +22,7 @@ export interface AskCard {
   outcome: Outcome | null;
   /** The lesson is open above the question. */
   lessonOpen: boolean;
-  /** The course was re-read after this attempt, so the schedule on the card is current. */
+  /** The course was re-read after this answer, so the schedule on the card is current. */
   settled: boolean;
   /** When the question became the current card, from `performance.now()`. The answer's duration is from here. */
   askedAt: number | null;
@@ -81,7 +81,7 @@ export function progressOf(card: AskCard): number {
   return Math.max(0, Math.min(card.step.passes, card.step.successes + change));
 }
 
-/** What the attempt on this card did to the schedule, in a sentence or two. */
+/** What the answer on this card did to the schedule, in a sentence or two. */
 export function scheduleNote(card: AskCard, topics: TopicCard[]): string {
   const outcome = card.outcome;
   if (!outcome?.logged) return "";

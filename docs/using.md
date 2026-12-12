@@ -80,7 +80,7 @@ The target belongs to you, not to a course. Changing it changes when a topic is 
 
 ## Where progress is kept
 
-Progress is your [log](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md): every answer you have given, in every course, in one folder that every Parameter player on this computer shares. It is not in the course folder, so deleting or replacing a course folder does not touch it, and another player picks up where Para left off.
+Progress is your [log](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md): every answer you have given and every lesson you were shown, in every course, in one folder that every Parameter player on this computer shares. It is not in the course folder, so deleting or replacing a course folder does not touch it, and another player picks up where Para left off.
 
 | System | Log folder | `config.toml` |
 | --- | --- | --- |

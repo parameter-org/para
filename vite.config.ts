@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from "vite";
 
 // The modules Para provides to course code. A course imports them by name, and an import
 // map in index.html says where each name is: a module that re-exports from the page's own
-// copy, so a course shares one React, and one player API, with the page.
+// copy, so a course shares one React, and one Player API, with the page.
 const APP_MODULES: Record<string, string> = {
   react: "react",
   "react/jsx-runtime": "jsx-runtime",
@@ -40,7 +40,7 @@ function appModules(): Plugin {
       const file = id.slice(PREFIX.length + 1);
       if (file === "react") return reexport("react", true);
       if (file === "jsx-runtime") return reexport("react/jsx-runtime", false);
-      // The player API, as `runtime.ts` implements it and checks it against @parameter-org/types.
+      // The Player API, as `runtime.ts` implements it and checks it against @parameter-org/types.
       if (file === "parameter")
         return `import { courseModule } from ${JSON.stringify(runtime)};\nexport const { useAttempt, useKeys } = courseModule;`;
       return undefined;

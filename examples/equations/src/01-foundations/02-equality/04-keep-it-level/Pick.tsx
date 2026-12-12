@@ -1,7 +1,7 @@
 import { useAttempt, useKeys } from "parameter";
 
 // One button per option. The answer scores 1 and anything else 0, and the option picked
-// is the response, for the record. A digit
+// is the response, for the log. A digit
 // picks the option in that place, which is the keyboard handed to this component.
 export default function Pick({ options, answer }: { options: string[]; answer: string }) {
   const { submit, done } = useAttempt();

@@ -18,7 +18,7 @@ lessonPath: string, questionId: string,
 /**
  * The course path of the question file.
  */
-promptPath: string, check: CheckView, successes: number, attempts: number, 
+promptPath: string, check: CheckView, successes: number, answers: number, 
 /**
  * Counted successes a topic needs before it is learned.
  */

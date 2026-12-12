@@ -46,8 +46,13 @@ export function loadStep(): Promise<Step | null> {
   return invoke<Step | null>("current_step");
 }
 
-export function submitAttempt(reply: Reply): Promise<Outcome> {
-  return invoke<Outcome>("submit_attempt", { reply });
+export function submitAnswer(reply: Reply): Promise<Outcome> {
+  return invoke<Outcome>("submit_answer", { reply });
+}
+
+/** Record that the lesson of `topic` was shown for `duration` seconds, when the learner leaves it. */
+export function recordLesson(topic: string, duration: number): Promise<void> {
+  return invoke<void>("record_lesson", { topic, duration });
 }
 
 /** Build the open course in the app's process. Returns every file that did not build. */

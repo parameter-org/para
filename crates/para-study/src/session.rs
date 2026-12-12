@@ -3,11 +3,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use parameter_course::{Answer, Check, Course, Error, Question, Topic};
-use parameter_log::{Log, Writer};
+use parameter_course::{Answer as Given, Check, Course, Error, Question, Topic};
+use parameter_log::{Lesson, Log, Writer};
 
 use crate::err;
-use crate::scheduler::{self, Attempt, Graph, Kind, PASSES, Replay, TopicSpec};
+use crate::scheduler::{self, Answer, Graph, Kind, PASSES, Replay, TopicSpec};
 
 /// Where a topic stands for the learner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -43,7 +43,7 @@ pub struct TopicCard {
     /// is learned.
     pub due_in_days: Option<f32>,
     pub successes: u32,
-    pub attempts: u32,
+    pub answers: u32,
 }
 
 /// The next thing to show: a question, and the lesson that goes with it.
@@ -65,7 +65,7 @@ pub struct Step {
     pub prompt_path: String,
     pub check: CheckView,
     pub successes: u32,
-    pub attempts: u32,
+    pub answers: u32,
     /// Counted successes a topic needs before it is learned.
     pub passes: u32,
 }
@@ -128,28 +128,55 @@ pub struct Session {
     graph: Graph,
     /// Where the course comes from, which is how the log names it.
     source: String,
+    /// The version of the course, which the log records.
+    version: Option<String>,
+    /// Each lesson's and question's file, by its course path, as the log
+    /// names it: a hash of the file as it was when the course was opened.
+    hashes: BTreeMap<String, String>,
     /// The learner's whole log, read and merged, every course in it.
     log: Log,
     /// This session's file in the log.
     writer: Writer,
     /// This course's answers, joined to its questions as they are now.
-    joined: Vec<Attempt>,
-    /// The log, replayed. Each new attempt is added to it, so a step or an
+    joined: Vec<Answer>,
+    /// The log, replayed. Each new answer is added to it, so a step or an
     /// answer does not replay the log again.
     replay: Replay,
 }
 
 impl Session {
-    /// Study a course, identified in the log by `source`. `log` is the
-    /// learner's log, read; `writer` adds this session's answers to it.
+    /// Study a course, identified in the log by `source`, at `version`, the
+    /// tag or commit the log records with each line, when the player knows
+    /// it. `log` is the learner's log, read; `writer` adds this session's
+    /// lines to it.
     /// `retention` is the learner's target, from 0.5 through 0.99.
-    pub fn open(course: Course, source: &str, log: Log, writer: Writer, retention: f32) -> Result<Self, Error> {
+    pub fn open(
+        course: Course,
+        source: &str,
+        version: Option<String>,
+        log: Log,
+        writer: Writer,
+        retention: f32,
+    ) -> Result<Self, Error> {
         scheduler::check_target(retention)?;
         let graph = build_graph(&course.topics, &course.question_order)?;
+        let files = course
+            .topics
+            .values()
+            .map(|topic| topic.lesson_path())
+            .chain(course.questions.values().map(|question| question.file.clone()));
+        let hashes = files
+            .filter_map(|path| {
+                let bytes = std::fs::read(course.root.join(&path)).ok()?;
+                Some((path, parameter_log::hash(&bytes)))
+            })
+            .collect();
         let mut session = Self {
             course,
             retention,
             source: source.to_string(),
+            version,
+            hashes,
             log,
             writer,
             joined: Vec::new(),
@@ -175,6 +202,29 @@ impl Session {
         Ok(())
     }
 
+    /// Record that the lesson of `topic` was shown for `duration` seconds,
+    /// when the learner left it.
+    pub fn record_lesson(&mut self, topic: &str, duration: f64, now: u64) -> Result<(), Error> {
+        let path = self
+            .course
+            .topics
+            .get(topic)
+            .map(|topic| topic.lesson_path())
+            .ok_or_else(|| err(format!("missing topic `{topic}`")))?;
+        let lesson = self.writer.lesson(Lesson {
+            id: String::new(),
+            at: now,
+            course: self.source.clone(),
+            version: self.version.clone(),
+            hash: self.hashes.get(&path).cloned(),
+            topic: topic.to_string(),
+            duration: (duration.is_finite() && duration >= 0.0).then_some(duration),
+            player: None,
+        })?;
+        self.log.insert_lesson(lesson);
+        Ok(())
+    }
+
     /// The lines of the log that could not be read.
     pub fn log_problems(&self) -> &[parameter_log::Problem] {
         self.log.problems()
@@ -187,7 +237,7 @@ impl Session {
 
     /// This course's answers, joined to the course, with each one added
     /// since. Answers that join no question are left out.
-    pub fn attempts(&self) -> &[Attempt] {
+    pub fn answers(&self) -> &[Answer] {
         &self.joined
     }
 
@@ -201,8 +251,8 @@ impl Session {
     /// gone still names its topic, so the line credits that topic through
     /// the topic's first question. A line whose topic is gone stays in the
     /// file and takes no part in replay.
-    fn joined_log(&self) -> Vec<Attempt> {
-        parameter_log::join(&self.course, self.log.course(&self.source))
+    fn joined_log(&self) -> Vec<Answer> {
+        parameter_log::join(&self.course, self.log.answers_to(&self.source))
     }
 
     #[cfg(test)]
@@ -221,10 +271,10 @@ impl Session {
                 TopicCard {
                     id: id.clone(),
                     title: topic.title.clone(),
-                    status: status_of(view.learned, view.due, view.attempts, locked),
+                    status: status_of(view.learned, view.due, view.answers, locked),
                     due_in_days: view.due_in_days,
                     successes: view.successes,
-                    attempts: view.attempts,
+                    answers: view.answers,
                 },
             ));
         }
@@ -252,7 +302,7 @@ impl Session {
         let topic = &self.course.topics[topic_id];
         Ok(Some(Step {
             kind: chosen.task.kind,
-            show_lesson: chosen.task.kind == Kind::Teach && view.attempts == 0,
+            show_lesson: chosen.task.kind == Kind::Teach && view.answers == 0,
             has_lesson: !topic.lesson.is_empty(),
             topic: topic_id.clone(),
             title: topic.title.clone(),
@@ -261,12 +311,12 @@ impl Session {
             prompt_path: question.file.clone(),
             check: check_view(question),
             successes: view.successes,
-            attempts: view.attempts,
+            answers: view.answers,
             passes: PASSES,
         }))
     }
 
-    pub fn submit_attempt(&mut self, reply: &Reply, now: u64) -> Result<Outcome, Error> {
+    pub fn submit_answer(&mut self, reply: &Reply, now: u64) -> Result<Outcome, Error> {
         let chosen = self
             .replay
             .next_question(&self.graph, now, self.retention)?
@@ -286,7 +336,7 @@ impl Session {
             });
         }
         let graded = question.check.grade(
-            &Answer {
+            &Given {
                 text: reply.text.clone(),
                 choice: reply.choice.clone(),
                 score: reply.score,
@@ -301,11 +351,12 @@ impl Session {
                 ..Outcome::default()
             });
         };
-        let attempt = self.writer.answer(Attempt {
+        let answer = self.writer.answer(Answer {
             id: String::new(),
             at: now,
             course: self.source.clone(),
-            version: None,
+            version: self.version.clone(),
+            hash: self.hashes.get(&question.file).cloned(),
             question: reply.question_id.clone(),
             score,
             passed,
@@ -315,14 +366,14 @@ impl Session {
             player: None,
         })?;
         // So that catching up does not count this player's own answer as news.
-        self.log.insert(attempt.clone());
-        // An attempt dated before the latest one, after the clock was set
+        self.log.insert(answer.clone());
+        // An answer dated before the latest one, after the clock was set
         // back, has its place earlier in the replay.
-        if self.replay.push(&self.graph, &attempt).is_err() {
-            self.joined.push(attempt);
+        if self.replay.push(&self.graph, &answer).is_err() {
+            self.joined.push(answer);
             self.replay = Replay::new(&self.graph, &self.joined)?;
         } else {
-            self.joined.push(attempt);
+            self.joined.push(answer);
         }
         Ok(Outcome {
             logged: true,
@@ -365,14 +416,14 @@ fn check_view(question: &Question) -> CheckView {
     }
 }
 
-fn status_of(learned: bool, due: bool, attempts: u32, locked: bool) -> Status {
+fn status_of(learned: bool, due: bool, answers: u32, locked: bool) -> Status {
     if learned && due {
         Status::Due
     } else if learned {
         Status::Retained
-    } else if locked && attempts == 0 {
+    } else if locked && answers == 0 {
         Status::Locked
-    } else if attempts == 0 {
+    } else if answers == 0 {
         Status::New
     } else {
         Status::Learning
@@ -408,6 +459,7 @@ mod tests {
         Session::open(
             course,
             SOURCE,
+            None,
             Log::open(&dir)?,
             Writer::new(&dir, "test", "test")?,
             0.9,
@@ -422,12 +474,12 @@ mod tests {
         open(root)?.current_step(now)
     }
 
-    fn submit_attempt(root: &Path, reply: &Reply, now: u64) -> Result<Outcome, Error> {
-        open(root)?.submit_attempt(reply, now)
+    fn submit_answer(root: &Path, reply: &Reply, now: u64) -> Result<Outcome, Error> {
+        open(root)?.submit_answer(reply, now)
     }
 
     /// A private log in an example course can be from a real sitting.
-    /// Replay rejects an attempt dated after `now`.
+    /// Replay rejects an answer dated after `now`.
     fn wall_now() -> u64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -501,7 +553,7 @@ mod tests {
         assert_eq!(step.topic, "early");
         assert_eq!(step.kind, Kind::Teach);
         assert!(step.show_lesson);
-        let revealed = submit_attempt(
+        let revealed = submit_answer(
             &root,
             &Reply {
                 question_id: step.question_id.clone(),
@@ -521,18 +573,18 @@ mod tests {
                 .unwrap()
                 .topics
                 .iter()
-                .any(|card| card.attempts > 0 && card.id == "early")
+                .any(|card| card.answers > 0 && card.id == "early")
                 || snapshot(&root, 1_002)
                     .unwrap()
                     .topics
                     .iter()
                     .find(|card| card.id == "early")
                     .unwrap()
-                    .attempts
+                    .answers
                     == 0
         );
 
-        let wrong = submit_attempt(
+        let wrong = submit_answer(
             &root,
             &Reply {
                 question_id: "late/use".into(),
@@ -549,7 +601,7 @@ mod tests {
 
         let step = current_step(&root, 1_004).unwrap().unwrap();
         assert!(matches!(step.check, CheckView::Exact));
-        let graded = submit_attempt(
+        let graded = submit_answer(
             &root,
             &Reply {
                 question_id: step.question_id,
@@ -589,7 +641,7 @@ mod tests {
                 CheckView::Choice { .. } => (None, Some("-5".to_string())),
                 other => panic!("early only has exact and choice, got {other:?}"),
             };
-            let graded = submit_attempt(
+            let graded = submit_answer(
                 &root,
                 &Reply {
                     question_id: step.question_id,
@@ -609,7 +661,7 @@ mod tests {
         let step = current_step(&root, now).unwrap().unwrap();
         assert_eq!(step.topic, "late");
         assert_eq!(step.kind, Kind::Teach);
-        let self_pending = submit_attempt(
+        let self_pending = submit_answer(
             &root,
             &Reply {
                 question_id: step.question_id.clone(),
@@ -685,14 +737,14 @@ mod tests {
     }
 
     #[test]
-    fn a_partial_last_line_is_not_an_attempt() {
+    fn a_partial_last_line_is_not_an_answer() {
         let root = std::env::temp_dir().join(format!("parameter-partial-{}", std::process::id()));
         write_course(&root);
         let path = root.join(".parameter/log/test-2026-01-aaaa.jsonl");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
-            "{\"id\":\"t1\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"id\":\"t2\",\"course\":\"example.com/sums\",\"at\":2,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}",
+            "{\"kind\":\"answer\",\"id\":\"t1\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"kind\":\"answer\",\"id\":\"t2\",\"course\":\"example.com/sums\",\"at\":2,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}",
         )
         .unwrap();
         let early = snapshot(&root, 10)
@@ -702,7 +754,7 @@ mod tests {
             .find(|card| card.id == "early")
             .unwrap();
         assert_eq!(early.successes, 1);
-        assert_eq!(early.attempts, 1);
+        assert_eq!(early.answers, 1);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -714,7 +766,7 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
-            "{\"id\":\"t3\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"id\":\"t4\",\"course\":\"example.com/sums\",\"at\":2,\"question\":\"gone/01\",\"score\":1,\"passed\":true}\n",
+            "{\"kind\":\"answer\",\"id\":\"t3\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"kind\":\"answer\",\"id\":\"t4\",\"course\":\"example.com/sums\",\"at\":2,\"question\":\"gone/01\",\"score\":1,\"passed\":true}\n",
         )
         .unwrap();
         fs::rename(root.join("src/early"), root.join("src/sums")).unwrap();
@@ -724,7 +776,7 @@ mod tests {
         // course still loads.
         let snap = snapshot(&root, 10).unwrap();
         let sums = snap.topics.iter().find(|card| card.id == "sums").unwrap();
-        assert_eq!(sums.attempts, 0);
+        assert_eq!(sums.answers, 0);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -737,7 +789,7 @@ mod tests {
         let first = open(&root).unwrap().course().question_order["early"][0].clone();
         fs::write(
             &path,
-            format!("{{\"id\":\"t5\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"{first}\",\"score\":1,\"passed\":true}}\n"),
+            format!("{{\"kind\":\"answer\",\"id\":\"t5\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"{first}\",\"score\":1,\"passed\":true}}\n"),
         )
         .unwrap();
         // `early` became `sums`, which was later split into `sums` and `carries`.
@@ -751,7 +803,7 @@ mod tests {
         )
         .unwrap();
         let session = open(&root).unwrap();
-        let joined: Vec<&str> = session.attempts().iter().map(|a| a.question.as_str()).collect();
+        let joined: Vec<&str> = session.answers().iter().map(|a| a.question.as_str()).collect();
         let renamed = first.replacen("early", "sums", 1);
         assert_eq!(joined, vec![renamed.as_str(), "carries/one"]);
         let _ = fs::remove_dir_all(&root);
@@ -787,7 +839,7 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
-            "{\"id\":\"t6\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"early/02-sign\",\"score\":1,\"passed\":true}\n",
+            "{\"kind\":\"answer\",\"id\":\"t6\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"early/02-sign\",\"score\":1,\"passed\":true}\n",
         )
         .unwrap();
         fs::remove_dir_all(root.join("src/early/02-sign")).unwrap();
@@ -797,7 +849,7 @@ mod tests {
             .into_iter()
             .find(|card| card.id == "early")
             .unwrap();
-        assert_eq!(early.attempts, 1);
+        assert_eq!(early.answers, 1);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -808,7 +860,7 @@ mod tests {
         let mut one = open(&root).unwrap();
         let mut two = open(&root).unwrap();
         let step = one.current_step(1_000).unwrap().unwrap();
-        one.submit_attempt(
+        one.submit_answer(
             &Reply {
                 question_id: step.question_id.clone(),
                 revealed: false,
@@ -821,17 +873,60 @@ mod tests {
             1_001,
         )
         .unwrap();
-        assert_eq!(one.attempts().len(), 1);
+        assert_eq!(one.answers().len(), 1);
         // The second viewer has not looked yet, then catches up before it
         // chooses, and has the same answer once.
-        assert_eq!(two.attempts().len(), 0);
+        assert_eq!(two.answers().len(), 0);
         two.catch_up().unwrap();
-        assert_eq!(two.attempts().len(), 1);
+        assert_eq!(two.answers().len(), 1);
         two.catch_up().unwrap();
-        assert_eq!(two.attempts().len(), 1);
+        assert_eq!(two.answers().len(), 1);
         // Each viewer wrote, or would write, a file of its own.
         let files = fs::read_dir(log_of(&root)).unwrap().count();
         assert_eq!(files, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_lesson_and_an_answer_are_logged_with_the_file_they_showed() {
+        let root = std::env::temp_dir().join(format!("parameter-shown-{}", std::process::id()));
+        write_course(&root);
+        let mut session = open(&root).unwrap();
+        session.record_lesson("early", 12.5, 1_000).unwrap();
+        let step = session.current_step(1_001).unwrap().unwrap();
+        session
+            .submit_answer(
+                &Reply {
+                    question_id: step.question_id.clone(),
+                    revealed: false,
+                    text: Some("anything".into()),
+                    choice: Some("anything".into()),
+                    score: Some(1.0),
+                    response: None,
+                    duration: None,
+                },
+                1_002,
+            )
+            .unwrap();
+        let log = Log::open(log_of(&root)).unwrap();
+        let lessons = log.lessons_of(SOURCE);
+        assert_eq!(lessons.len(), 1);
+        assert_eq!((lessons[0].topic.as_str(), lessons[0].duration), ("early", Some(12.5)));
+        let lesson_file = fs::read(root.join("src/early/topic.mdx")).unwrap();
+        assert_eq!(
+            lessons[0].hash.as_deref(),
+            Some(parameter_log::hash(&lesson_file).as_str())
+        );
+        let answers = log.answers_to(SOURCE);
+        assert_eq!(answers.len(), 1);
+        let question_file = fs::read(root.join(&session.course().questions[&step.question_id].file)).unwrap();
+        assert_eq!(
+            answers[0].hash.as_deref(),
+            Some(parameter_log::hash(&question_file).as_str())
+        );
+        // The test gives no version, so there is none to record.
+        assert_eq!(answers[0].version, None);
+        assert!(session.record_lesson("nowhere", 1.0, 1_003).is_err());
         let _ = fs::remove_dir_all(&root);
     }
 }

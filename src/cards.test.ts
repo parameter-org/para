@@ -13,13 +13,13 @@ const step: Step = {
   promptPath: "src/fifth/01/question.mdx",
   check: { kind: "exact" },
   successes: 1,
-  attempts: 1,
+  answers: 1,
   passes: 3,
 };
 
 const topics: TopicCard[] = [
-  { id: "fifth", title: "The fifth", status: "learning", dueInDays: 2, successes: 1, attempts: 1 },
-  { id: "octave", title: "The octave", status: "due", dueInDays: 0, successes: 3, attempts: 3 },
+  { id: "fifth", title: "The fifth", status: "learning", dueInDays: 2, successes: 1, answers: 1 },
+  { id: "octave", title: "The octave", status: "due", dueInDays: 0, successes: 3, answers: 3 },
 ];
 
 function answered(over: Partial<Step>, outcome: Partial<Outcome>): AskCard {
@@ -58,7 +58,7 @@ test("a success adds one and a miss takes one back", () => {
   expect(progressOf(answered({}, { logged: false }))).toBe(1);
 });
 
-test("the note says what the attempt did to the schedule", () => {
+test("the note says what the answer did to the schedule", () => {
   expect(scheduleNote(answered({}, {}), topics)).toBe("One more correct answer and this is learned.");
   expect(scheduleNote(answered({ successes: 0 }, {}), topics)).toBe("2 more correct answers to learn this.");
   expect(scheduleNote(answered({ successes: 2 }, {}), topics)).toBe("Learned. Back for review in about 2 days.");

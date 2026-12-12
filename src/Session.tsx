@@ -9,7 +9,7 @@
 // own elements and can ask for the keyboard with `useKeys`.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { explain, loadStep, submitAttempt } from "./api";
+import { explain, loadStep, recordLesson, submitAnswer } from "./api";
 import { type AskCard, type Card, cardsFor, progressOf, same, scheduleNote, verdict } from "./cards";
 import { CourseContent } from "./content";
 import { type Attempt, AttemptContext, type KeyHandler, type Keys, KeysContext } from "./runtime";
@@ -24,7 +24,7 @@ function typing(target: EventTarget | null): boolean {
 
 export interface SessionProps {
   topics: TopicCard[];
-  /** Called after each logged attempt, to re-read the course. */
+  /** Called after each logged answer, to re-read the course. */
   onLogged: () => Promise<void>;
 }
 
@@ -61,6 +61,12 @@ export function Session({ topics, onLogged }: SessionProps) {
     if (card?.kind === "ask" && card.askedAt == null) patch(card.id, { askedAt: performance.now() });
   }, [cards, at, patch]);
 
+  // A lesson's time starts when it becomes the current card, and is logged when the learner leaves it.
+  const lessonShownAt = useRef<number | null>(null);
+  useEffect(() => {
+    lessonShownAt.current = cards[at]?.kind === "lesson" ? performance.now() : null;
+  }, [cards, at]);
+
   useEffect(() => {
     let current = true;
     loadStep().then(
@@ -93,6 +99,12 @@ export function Session({ topics, onLogged }: SessionProps) {
   const forward = useCallback(async () => {
     const { cards, at, busy } = live.current;
     if (busy) return;
+    const leaving = cards[at];
+    if (leaving?.kind === "lesson" && lessonShownAt.current != null) {
+      const seconds = (performance.now() - lessonShownAt.current) / 1000;
+      lessonShownAt.current = null;
+      recordLesson(leaving.step.topic, Math.round(seconds * 10) / 10).catch((reason) => setError(explain(reason)));
+    }
     if (at < cards.length - 1) {
       setAt(at + 1);
       return;
@@ -123,7 +135,7 @@ export function Session({ topics, onLogged }: SessionProps) {
       setBusy(true);
       setError(null);
       try {
-        const outcome = await submitAttempt({
+        const outcome = await submitAnswer({
           questionId: card.step.questionId,
           revealed: extra.revealed ?? false,
           text: card.text.trim() || null,

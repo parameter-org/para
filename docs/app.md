@@ -38,11 +38,11 @@ Neither crate chooses where the log is or what the target is. Both are arguments
 - the course paths of the lesson's file and the prompt's file. The page loads both by path, so no source is sent.
 - the question path
 - the check: `exact`, `choice` with its choice strings, `self`, or `custom`. The answer key for `exact` and `choice` stays in the process until a reveal or a graded answer.
-- the successes so far, the attempts so far, and how many successes a topic needs
+- the successes so far, the answers so far, and how many successes a topic needs
 
 ## Grading
 
-`submit_attempt` takes a reply for the question the scheduler just returned. A reply for any other question is an error. The reply carries the question path, whether this is a reveal, optional text, an optional choice, an optional score and response, and how many seconds have passed since the question became the current card.
+`submit_answer` takes a reply for the question the scheduler just returned. A reply for any other question is an error. The reply carries the question path, whether this is a reveal, optional text, an optional choice, an optional score and response, and how many seconds have passed since the question became the current card.
 
 A reveal appends nothing. Its outcome says nothing was logged and returns the answer or the criterion. The page does not offer a reveal on a `custom` question, where the component holds its own answer.
 
@@ -54,7 +54,7 @@ Otherwise the question's own check grades the reply, with `Check::grade` from `p
 
 The page never asks the learner how hard an answer felt, so it writes no `effort`.
 
-A graded reply adds one answer to the log, as [the log's specification](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md) describes: to this session's own file, flushed to disk. The session adds it to the replay it holds. Before each step and snapshot, the session catches up on answers other players added, reading only what is new, and replays only when this course's answers changed. The outcome sent back to the page says whether a line was written, the score and whether it passed, whether an `exact` or `choice` answer was correct, and the criterion text when there is one.
+A graded reply adds one answer to the log, as [the log's specification](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md) describes: to this session's own file, flushed to disk. Leaving a lesson card adds a lesson, with how long it was on screen, through `record_lesson`. Each line carries the course's version and a hash of the file that was shown, both found once when the course is opened, so the line names exactly what the learner saw. The version of a course that ships with the app is the Parameter commit it was copied from, which `npm run sync` writes in `examples/VERSION`; of any other course, the commit its checkout is at. The session adds it to the replay it holds. Before each step and snapshot, the session catches up on answers other players added, reading only what is new, and replays only when this course's answers changed. The outcome sent back to the page says whether a line was written, the score and whether it passed, whether an `exact` or `choice` answer was correct, and the criterion text when there is one.
 
 ## The commands
 
@@ -65,7 +65,8 @@ A graded reply adds one answer to the log, as [the log's specification](https://
 | `close_course` | Forgets the open course. |
 | `course_snapshot` | The course's title and a [label](./using.md#topic-labels) for each topic. |
 | `course_build` | Builds the open course. |
-| `current_step`, `submit_attempt` | A step and a reply. |
+| `current_step`, `submit_answer` | A step and a reply. |
+| `record_lesson` | A lesson the learner has left, and how long it was shown. |
 | `smoke_enabled`, `smoke_report`, `smoke_conformance_course` | The self-check below: whether to run it, and what it saw. They do anything only in a development build started by `npm run check:app`. |
 
 The types of everything that crosses this boundary are written once, in Rust. `cargo test` writes the matching TypeScript into `src/bindings`. The JSON uses camelCase names. The log file does not.
@@ -84,7 +85,7 @@ A component in a lesson or a question is part of the page. It gets the pointer a
 
 `cargo run --release -p para-study --example bench` writes courses and logs of several sizes and times the parts a learner waits on. On 2026-12-02, on an Apple M-series laptop:
 
-| Topics | Attempts | Open the course | Build components | Next step | Answer and next step |
+| Topics | Answers | Open the course | Build components | Next step | Answer and next step |
 | --- | --- | --- | --- | --- | --- |
 | 50 | 1,000 | 6 ms | 1 ms | 0.05 ms | 6 ms |
 | 500 | 10,000 | 58 ms | 11 ms | 0.5 ms | 19 ms |

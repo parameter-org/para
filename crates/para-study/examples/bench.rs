@@ -84,13 +84,13 @@ fn write_course(root: &Path, topics: usize) {
 /// How the benchmark's course is named in the log.
 const SOURCE: &str = "example.com/bench";
 
-/// A log of `attempts` answers, spread over the topics in order and an hour
+/// A log of `answers` answers, spread over the topics in order and an hour
 /// apart, ending an hour before `now`. Every topic is learned in its first
 /// three, and every fourth one after that is a miss.
-fn write_log(dir: &Path, topics: usize, attempts: usize, now: u64) {
+fn write_log(dir: &Path, topics: usize, answers: usize, now: u64) {
     let mut text = String::new();
-    let start = now - 3_600 * (attempts as u64 + 1);
-    for index in 0..attempts {
+    let start = now - 3_600 * (answers as u64 + 1);
+    for index in 0..answers {
         let topic = index % topics;
         let question = (index / topics) % 3 + 1;
         let at = start + 3_600 * index as u64;
@@ -128,13 +128,13 @@ fn main() {
     let now = 2_000_000_000_u64;
     println!(
         "{:>7} {:>8}  {:>12} {:>12} {:>12} {:>12} {:>12} {:>12}",
-        "topics", "attempts", "validate", "open", "sources", "build", "step", "answer"
+        "topics", "answers", "validate", "open", "sources", "build", "step", "answer"
     );
-    for (topics, attempts) in [(50, 1_000), (500, 10_000), (500, 100_000), (2_000, 100_000)] {
-        let root = base.join(format!("{topics}-{attempts}"));
+    for (topics, answers) in [(50, 1_000), (500, 10_000), (500, 100_000), (2_000, 100_000)] {
+        let root = base.join(format!("{topics}-{answers}"));
         write_course(&root, topics);
         let log = root.join("log");
-        write_log(&log, topics, attempts, now);
+        write_log(&log, topics, answers, now);
 
         let (validated, report) = time(3, || validate(&root));
         assert!(report.ok(), "{:?}", report.diagnostics.first());
@@ -143,7 +143,7 @@ fn main() {
             let course = Course::load(&root).0.unwrap();
             let read = parameter_log::Log::open(&log).unwrap();
             let writer = parameter_log::Writer::new(&log, "bench", "bench").unwrap();
-            Session::open(course, SOURCE, read, writer, 0.9).unwrap()
+            Session::open(course, SOURCE, None, read, writer, 0.9).unwrap()
         });
         let (listed, _) = time(3, || session.course().mdx_sources().unwrap());
 
@@ -172,12 +172,12 @@ fn main() {
             duration: None,
         };
         let (answer, _) = time(1, || {
-            session.submit_attempt(&reply, now).unwrap();
+            session.submit_answer(&reply, now).unwrap();
             session.current_step(now).unwrap();
             session.snapshot(now).unwrap();
         });
         println!(
-            "{topics:>7} {attempts:>8}  {} {} {} {} {} {}",
+            "{topics:>7} {answers:>8}  {} {} {} {} {} {}",
             ms(validated),
             ms(opened),
             ms(listed),

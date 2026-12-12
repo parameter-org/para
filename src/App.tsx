@@ -120,7 +120,7 @@ export function App() {
     })().catch((reason) => setFailed(explain(reason)));
   }, []);
 
-  // Re-read the course after each logged attempt, so the schedule shown on a card is current.
+  // Re-read the course after each logged answer, so the schedule shown on a card is current.
   const refresh = useCallback(async () => setSnapshot(await loadCourse()), []);
 
   const leave = useCallback(() => {

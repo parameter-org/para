@@ -10,4 +10,4 @@ id: string, title: string, status: Status,
  * Days until this topic is due. Zero when it is due now. Null until it
  * is learned.
  */
-dueInDays: number | null, successes: number, attempts: number, };
+dueInDays: number | null, successes: number, answers: number, };
