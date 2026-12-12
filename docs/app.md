@@ -46,7 +46,7 @@ Neither crate chooses where the log is or what the target is. Both are arguments
 
 A reveal appends nothing. Its outcome says nothing was logged and returns the answer or the criterion. The page does not offer a reveal on a `custom` question, where the component holds its own answer.
 
-Otherwise the question's own check grades the reply, with `Check::grade` from `parameter-course`, against the question's pass mark. What each kind of check gives is the course format's: [Results and grading](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course-format.md#6-results-and-grading). What is the app's own is how a reply arrives:
+Otherwise the question's own check grades the reply, with `Check::grade` from `parameter-course`, against the question's pass mark. What each kind of check gives is the course format's: [Results and grading](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course.md#6-results-and-grading). What is the app's own is how a reply arrives:
 
 - `exact` and `choice` replies carry the text or the choice. A score sent with them is ignored.
 - `self` is two replies. The first carries the learner's text and no score, appends nothing, and returns the criterion so the learner can see it. The second carries the learner's judgment as a score: 0 for missed it, 0.5 for partly, 1 for got it.
@@ -98,7 +98,7 @@ The table leaves out compiling MDX, which the process does when it builds the co
 
 ## Checking the app
 
-`npm run check:app` starts the real app with no course open, chooses the example course, goes from the first lesson to the first question, answers it, and moves on. It also checks that a course's stylesheet reaches the page and that a link to a file does not move the window. Then it opens Parameter's player conformance course, renders each of its lessons, and fails if any of their checks of the Player API does not pass. Then it exits with what it saw and how long the first card took. It is the check that the chooser, the page, the course scheme, and the session work together. It keeps its progress in a temporary folder, and it is only in a development build. The script is `src/smoke.ts`.
+`npm run check:app` starts the real app with no course open, chooses the example course, goes from the first lesson to the first question, answers it, and moves on. It also checks that a course's stylesheet reaches the page and that a link to a file does not move the window. Then it opens Parameter's player conformance course, renders each of its lessons, and fails if any of their checks of the player specification does not pass. Then it exits with what it saw and how long the first card took. It is the check that the chooser, the page, the course scheme, and the session work together. It keeps its progress in a temporary folder, and it is only in a development build. The script is `src/smoke.ts`.
 
 ## Serving
 
@@ -119,7 +119,7 @@ A course's modules import `react` by name and get the page's copy. A course does
 
 When a lesson or a prompt comes up, the page imports its module, which gives a React component, and renders it inside the card, wrapped in two things:
 
-- the attempt, so that a component calling `useAttempt()` gets a `submit` that reports to the question on screen, or one that does nothing when the body is a lesson
+- the question, so that a component calling `useQuestion()` gets an `answer` that answers the question on screen, or one that does nothing when the body is a lesson
 - an error boundary, so that a component that throws shows a message on its own card and the session goes on
 
 A Markdown image, `![…](scale.svg)`, is not an import. The page turns its address into the file's address on the course scheme, from the file the image is written in. A sound or a video is imported, and the author writes the `<audio>` or `<video>` tag.

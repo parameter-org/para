@@ -5,15 +5,15 @@ description: How Para's scheduler replays the log into memory, decides when a to
 
 This page is the one statement of how Para's scheduler works. Each rule is followed by its reason.
 
-The scheduler is not part of the standard. The [specifications](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/index.md) say what a course and a log are. This is one way to choose questions from them, using FSRS, and another player may choose by other rules. What any scheduler has to do is read the same courses and logs, and never teach a topic before the topics it [requires](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course-format.md#5-requires).
+The scheduler is not part of the standard. The [specifications](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/index.md) say what a course and a log are. This is one way to choose questions from them, using FSRS, and another player may choose by other rules. What any scheduler has to do is read the same courses and logs, and never teach a topic before the topics it [requires](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course.md#5-requires).
 
 The scheduler is `crates/para-study/src/scheduler.rs`. It is a pure function of four inputs: the course graph, the course's answers from the log, a clock, and a retention target. The same four give the same memory and the same next question. There is no random source.
 
 ## Two parts
 
-**Memory is FSRS.** How a memory grows with a review, how it fades with time, and what a grade means are all [FSRS](https://github.com/open-spaced-repetition/fsrs-rs), through the `fsrs` crate with its default parameters. `para-study` has no formula of its own. A topic is one FSRS card, and an answer is one FSRS review. A course reports a [result](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course-format.md#6-results-and-grading), not a grade, so this scheduler makes the grade: see [A result as a grade](#a-result-as-a-grade).
+**Memory is FSRS.** How a memory grows with a review, how it fades with time, and what a grade means are all [FSRS](https://github.com/open-spaced-repetition/fsrs-rs), through the `fsrs` crate with its default parameters. `para-study` has no formula of its own. A topic is one FSRS card, and an answer is one FSRS review. A course reports a [result](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course.md#6-results-and-grading), not a grade, so this scheduler makes the grade: see [A result as a grade](#a-result-as-a-grade).
 
-**The graph is ours.** FSRS schedules cards that have nothing to do with each other. A course is a graph of topics joined by [`requires`](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course-format.md#5-requires), and two things come from that:
+**The graph is ours.** FSRS schedules cards that have nothing to do with each other. A course is a graph of topics joined by [`requires`](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course.md#5-requires), and two things come from that:
 
 - when a topic counts as learned
 - which topic may be taught next
@@ -83,7 +83,7 @@ A prerequisite that has faded is still learned. It is due, and it does not lock 
 4. **Sort the rest and take the first.** The order is:
    1. a due review before a new topic
    2. higher recall
-   3. the topic's place in the [course order](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course-format.md#order)
+   3. the topic's place in the [course order](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course.md#order)
 5. **Choose the question.** A teach starts at `questions[answers % count]` and takes the first question from there, wrapping around, that has no counted success. If every question has one, it asks `questions[answers % count]`. A review asks `questions[reviews % count]`.
 
 No candidate means there is nothing to teach and nothing due.

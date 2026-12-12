@@ -75,7 +75,7 @@ impl Addresses for Web {
 
     /// A module Para provides is written by its name. The import map in
     /// index.html says where each name is, so a course shares the page's own
-    /// React and Player API.
+    /// React and the `parameter` module.
     fn app(&self, _importer: &str, module: &str) -> String {
         module.to_string()
     }
@@ -310,7 +310,7 @@ pub fn smoke_enabled() -> bool {
     settings::self_check()
 }
 
-/// The Player API's conformance course, which the self-check opens after the
+/// The player conformance course, which the self-check opens after the
 /// examples. It is in the repository, copied there by `npm run sync`, and
 /// only a development build started to check itself has it.
 #[tauri::command]

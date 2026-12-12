@@ -2,7 +2,7 @@
 
 Para is a desktop player for [Parameter](https://github.com/parameter-org/parameter) courses. It opens a course folder, shows a lesson, asks a question, and brings each topic back just before it would be forgotten.
 
-Parameter is the standard: the course format, the log, and the Player API, with the tools for writing courses. Para is one player built on it. It reads and builds courses with Parameter's crates, pinned to one version in `Cargo.toml`, and schedules reviews with its own scheduler, [FSRS](https://github.com/open-spaced-repetition/fsrs-rs) replaying the learner's log, which every Parameter player on the computer shares.
+Parameter is the standard: the course format, the log, and the player specification, with the tools for writing courses. Para is one player built on it. It reads and builds courses with Parameter's crates, pinned to one version in `Cargo.toml`, and schedules reviews with its own scheduler, [FSRS](https://github.com/open-spaced-repetition/fsrs-rs) replaying the learner's log, which every Parameter player on the computer shares.
 
 ## Run
 

@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { explain, loadStep, recordLesson, submitAnswer } from "./api";
 import { type AskCard, type Card, cardsFor, progressOf, same, scheduleNote, verdict } from "./cards";
 import { CourseContent } from "./content";
-import { type Attempt, AttemptContext, type KeyHandler, type Keys, KeysContext } from "./runtime";
+import { type KeyHandler, type Keys, KeysContext, type Question, QuestionContext } from "./runtime";
 import { choiceForKey, dueIn, JUDGMENTS, judgmentForKey, modifierLabel } from "./text";
 import type { Step, TopicCard } from "./types";
 
@@ -365,12 +365,12 @@ function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps
     check.kind === "exact" ? (card.outcome?.criterion?.split("\n")[0] ?? null) : (card.outcome?.criterion ?? null);
   const asking = phase === "ask" || phase === "revealed";
 
-  // A custom check is a component in the prompt. Its report counts while this card is
+  // A custom check is a component in the prompt. Its answer counts while this card is
   // the question being asked, and once.
-  const attempt = useMemo<Attempt>(
+  const question = useMemo<Question>(
     () => ({
-      done: check.kind !== "custom" || phase === "result",
-      submit: (result) => onSend(card.id, { score: result.score, response: result.response }),
+      answered: check.kind !== "custom" || phase === "result",
+      answer: (result) => onSend(card.id, { score: result.score, response: result.response }),
     }),
     [card.id, check.kind, onSend, phase],
   );
@@ -422,11 +422,11 @@ function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps
         </article>
       ) : null}
 
-      <AttemptContext.Provider value={attempt}>
+      <QuestionContext.Provider value={question}>
         <div className="prompt">
           <CourseContent path={step.promptPath} />
         </div>
-      </AttemptContext.Provider>
+      </QuestionContext.Provider>
 
       {check.kind === "exact" && phase !== "result" ? (
         <input

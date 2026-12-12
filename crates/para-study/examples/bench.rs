@@ -25,18 +25,18 @@ impl Addresses for Flat {
 }
 
 const COMPONENT: &str = r#"import { useState } from "react"
-import { useAttempt } from "parameter"
+import { useQuestion } from "parameter"
 
 interface Props { left: string; right: string; options?: string[] }
 
 export default function Widget({ left, right, options = [] }: Props) {
   const [picked, setPicked] = useState<string | null>(null)
-  const { submit, done } = useAttempt()
+  const { answer, answered } = useQuestion()
   return (
     <figure>
       <span>{left}</span> = <span>{right}</span>
       {options.map((option) => (
-        <button key={option} disabled={done} onClick={() => { setPicked(option); submit({ score: 1 }) }}>
+        <button key={option} disabled={answered} onClick={() => { setPicked(option); answer({ score: 1 }) }}>
           {option === picked ? <strong>{option}</strong> : option}
         </button>
       ))}

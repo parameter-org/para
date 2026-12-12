@@ -1,6 +1,6 @@
-// The module a course imports as "parameter", as the Player API describes it. It is the whole surface
-// between course code and the app, so it is small on purpose: a question reports a
-// result, and a component can ask for the keyboard.
+// The module a course imports as "parameter", as the player specification describes it. It is
+// the whole surface between course code and the app, so it is small on purpose: a component
+// answers the question it is in, and can ask for the keyboard.
 
 import { createContext, useContext, useEffect, useRef } from "react";
 
@@ -10,17 +10,18 @@ export interface Result {
   response?: string;
 }
 
-export interface Attempt {
-  /** Report the result of the question on screen. It counts once. */
-  submit(result: Result): void;
-  /** True once the question has been answered, and in a lesson, where nothing is rated. */
-  done: boolean;
+/** The question on screen, as a component in it sees it. */
+export interface Question {
+  /** Answer the question on screen with a result. The first answer counts. */
+  answer(result: Result): void;
+  /** True once the question has been answered, and always in a lesson, where nothing is asked. */
+  answered: boolean;
 }
 
-export const AttemptContext = createContext<Attempt>({ submit() {}, done: true });
+export const QuestionContext = createContext<Question>({ answer() {}, answered: true });
 
-export function useAttempt(): Attempt {
-  return useContext(AttemptContext);
+export function useQuestion(): Question {
+  return useContext(QuestionContext);
 }
 
 /** Gets a key press. Returning true takes the key, and the app does nothing with it. */
@@ -50,4 +51,4 @@ export function useKeys(handler: KeyHandler): void {
  * What course code receives for `import ... from "parameter"`. `@parameter-org/types` describes
  * that module to a course, and this has to be what it describes.
  */
-export const courseModule: typeof import("parameter") = { useAttempt, useKeys };
+export const courseModule: typeof import("parameter") = { useQuestion, useKeys };

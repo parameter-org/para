@@ -4,7 +4,7 @@
 //
 // - the example courses Para ships, into examples/, with the commit they came from in
 //   examples/VERSION
-// - the Player API's conformance course, into conformance/player, which `npm run check:app`
+// - the player conformance course, into conformance/player, which `npm run check:app`
 //   opens in the real window
 //
 // CI fails when the copies here differ from the pinned version. The description of the

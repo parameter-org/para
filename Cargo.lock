@@ -3218,7 +3218,7 @@ dependencies = [
 [[package]]
 name = "parameter-compiler"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#0f6fefd6cec71f51134d22c739102ff0c4409054"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#b52a29b7882bd6b4c703215141dd23e493d5717a"
 dependencies = [
  "oxc",
  "parameter-course",
@@ -3232,7 +3232,7 @@ dependencies = [
 [[package]]
 name = "parameter-course"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#0f6fefd6cec71f51134d22c739102ff0c4409054"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#b52a29b7882bd6b4c703215141dd23e493d5717a"
 dependencies = [
  "mime_guess",
  "serde",
@@ -3243,7 +3243,7 @@ dependencies = [
 [[package]]
 name = "parameter-log"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#0f6fefd6cec71f51134d22c739102ff0c4409054"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#b52a29b7882bd6b4c703215141dd23e493d5717a"
 dependencies = [
  "dirs",
  "parameter-course",

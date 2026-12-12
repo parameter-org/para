@@ -2,7 +2,7 @@
 // chooses the Intervals example, goes through whatever the scheduler gives it first, then
 // opens Parameter's player conformance course and renders each of its lessons, reports
 // what it saw to the process, and exits. It is the one check that runs the real window:
-// the chooser, the build, the course scheme, the session, and the Player API together.
+// the chooser, the build, the course scheme, the session, and the `parameter` module together.
 
 import * as React from "react";
 import { createRoot } from "react-dom/client";
@@ -10,7 +10,7 @@ import { explain, openCourse, smokeConformanceCourse, smokeEnabled, smokeReport 
 import { CourseContent } from "./content";
 import { courseUrl } from "./course";
 
-// The lessons of the conformance course. Each checks part of the Player API as it is shown,
+// The lessons of the conformance course. Each checks part of the player specification as it is shown,
 // and marks every check `data-conformance="pass"`, `"fail"`, or `"waiting"`.
 const CONFORMANCE_LESSONS = ["src/01-the-module/topic.mdx", "src/02-files/topic.mdx", "src/03-styling/topic.mdx"];
 const STAGE = "parameter-smoke-stage";
@@ -54,7 +54,7 @@ async function conformance(lines: string[]): Promise<void> {
   host.remove();
   if (shown) throw new Error(`a conformance lesson could not be shown: ${shown.textContent}`);
   if (failed.length > 0) {
-    throw new Error(`the Player API conformance checks failed: ${failed.join("; ")}`);
+    throw new Error(`the player conformance checks failed: ${failed.join("; ")}`);
   }
   lines.push(`player conformance: all ${total} checks in the lessons passed`);
 }

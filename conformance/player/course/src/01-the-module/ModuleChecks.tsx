@@ -1,22 +1,22 @@
-import { useAttempt, useKeys } from "parameter";
+import { useKeys, useQuestion } from "parameter";
 import { Checks } from "../shared/Checks.tsx";
 
 export default function ModuleChecks() {
-  const attempt = useAttempt();
+  const question = useQuestion();
   useKeys(() => false);
-  let submitIsQuiet = true;
+  let answerIsQuiet = true;
   try {
-    // In a lesson, submit does nothing.
-    attempt.submit({ score: 1 });
+    // In a lesson, answer does nothing.
+    question.answer({ score: 1 });
   } catch {
-    submitIsQuiet = false;
+    answerIsQuiet = false;
   }
   return (
     <Checks
       results={[
-        ["`useAttempt` and `useKeys` are functions", typeof useAttempt === "function" && typeof useKeys === "function"],
-        ["`done` is true in a lesson", attempt.done === true],
-        ["`submit` is a function, and does nothing in a lesson", typeof attempt.submit === "function" && submitIsQuiet],
+        ["`useQuestion` and `useKeys` are functions", typeof useQuestion === "function" && typeof useKeys === "function"],
+        ["`answered` is true in a lesson", question.answered === true],
+        ["`answer` is a function, and does nothing in a lesson", typeof question.answer === "function" && answerIsQuiet],
       ]}
     />
   );

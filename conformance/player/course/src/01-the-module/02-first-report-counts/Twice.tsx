@@ -1,16 +1,16 @@
-import { useAttempt } from "parameter";
+import { useQuestion } from "parameter";
 
 export default function Twice() {
-  const { submit } = useAttempt();
+  const { answer } = useQuestion();
   return (
     <button
       type="button"
       onClick={() => {
-        submit({ score: 1, response: "first" });
-        submit({ score: 0, response: "second" });
+        answer({ score: 1, response: "first" });
+        answer({ score: 0, response: "second" });
       }}
     >
-      Report twice
+      Answer twice
     </button>
   );
 }

@@ -509,7 +509,7 @@ mod tests {
         .unwrap();
         fs::write(
             root.join("src/components/Tap.tsx"),
-            "import { useAttempt } from \"parameter\"\nexport default function Tap() {\n  const { submit } = useAttempt()\n  return <button onClick={() => submit(1)}>yes</button>\n}\n",
+            "import { useQuestion } from \"parameter\"\nexport default function Tap() {\n  const { answer } = useQuestion()\n  return <button onClick={() => answer(1)}>yes</button>\n}\n",
         )
         .unwrap();
         topic(root, "early", "", "Add small numbers.");

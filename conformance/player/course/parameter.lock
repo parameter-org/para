@@ -6,4 +6,4 @@
 [topics]
 "files" = ["seen"]
 "styling" = ["looks"]
-"the-module" = ["first-report-counts", "keys", "submit"]
+"the-module" = ["answer", "first-report-counts", "keys"]
