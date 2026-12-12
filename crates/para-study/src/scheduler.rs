@@ -45,7 +45,9 @@ pub struct TopicSpec {
     pub order: usize,
 }
 
-pub use parameter_log::{Attempt, Effort};
+/// An answer from the log, joined to the course. The scheduler calls it an
+/// attempt: one review of one card.
+pub use parameter_log::{Answer as Attempt, Effort};
 
 /// The attempt whose result gives `grade`: a miss for Again, a full score
 /// for the rest, with the effort Hard and Easy stand for. For tests and
@@ -53,12 +55,16 @@ pub use parameter_log::{Attempt, Effort};
 pub fn graded(at: u64, question: impl Into<String>, grade: Grade) -> Attempt {
     let passed = grade != Grade::Again;
     Attempt {
+        id: String::new(),
         at,
+        course: String::new(),
+        version: None,
         question: question.into(),
         score: if passed { 1.0 } else { 0.0 },
         passed,
         response: None,
         duration: None,
+        player: None,
         effort: match grade {
             Grade::Hard => Some(Effort::Hard),
             Grade::Easy => Some(Effort::Easy),
@@ -951,29 +957,37 @@ mod tests {
 
     #[test]
     fn an_attempt_reads_and_writes_as_a_result_and_is_graded_from_it() {
-        let line: Attempt = serde_json::from_str(r#"{"at":1,"question":"a/q","score":0.7,"passed":true}"#).unwrap();
+        let line: Attempt =
+            serde_json::from_str(r#"{"id":"x","at":1,"course":"c","question":"a/q","score":0.7,"passed":true}"#)
+                .unwrap();
         assert_eq!((line.score, line.passed, line.effort), (0.7, true, None));
         // Optional fields are written only when they are there.
         assert_eq!(
             serde_json::to_string(&line).unwrap(),
-            r#"{"at":1,"question":"a/q","score":0.7,"passed":true}"#
+            r#"{"id":"x","at":1,"course":"c","question":"a/q","score":0.7,"passed":true}"#
         );
         let full: Attempt = serde_json::from_str(
-            r#"{"at":1,"question":"a/q","score":1,"passed":true,"response":"-5","duration":4.5,"effort":"hard","player":"x"}"#,
+            r#"{"id":"x","at":1,"course":"c","question":"a/q","score":1,"passed":true,"response":"-5","duration":4.5,"effort":"hard","player":"x"}"#,
         )
         .unwrap();
         assert_eq!(full.response.as_deref(), Some("-5"));
         assert_eq!(full.duration, Some(4.5));
-        assert!(serde_json::from_str::<Attempt>(r#"{"at":1,"question":"a/q","score":1}"#).is_err());
         assert!(
-            serde_json::from_str::<Attempt>(r#"{"at":1,"question":"a/q","score":1,"passed":true,"effort":"medium"}"#)
-                .is_err()
+            serde_json::from_str::<Attempt>(r#"{"id":"x","at":1,"course":"c","question":"a/q","score":1}"#).is_err()
+        );
+        assert!(
+            serde_json::from_str::<Attempt>(
+                r#"{"id":"x","at":1,"course":"c","question":"a/q","score":1,"passed":true,"effort":"medium"}"#
+            )
+            .is_err()
         );
 
         // What this scheduler makes of a result.
         assert_eq!(Grade::of(&line), Grade::Good);
         assert_eq!(Grade::of(&full), Grade::Hard);
-        let missed: Attempt = serde_json::from_str(r#"{"at":1,"question":"a/q","score":0.9,"passed":false}"#).unwrap();
+        let missed: Attempt =
+            serde_json::from_str(r#"{"id":"x","at":1,"course":"c","question":"a/q","score":0.9,"passed":false}"#)
+                .unwrap();
         assert_eq!(Grade::of(&missed), Grade::Again);
         for grade in [Grade::Again, Grade::Hard, Grade::Good, Grade::Easy] {
             assert_eq!(Grade::of(&graded(1, "a/q", grade)), grade);

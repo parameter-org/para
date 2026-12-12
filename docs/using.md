@@ -80,19 +80,22 @@ The target belongs to you, not to a course. Changing it changes when a topic is 
 
 ## Where progress is kept
 
-Progress is one file per course, `attempts.jsonl`, in the app's data folder and not in the course folder. Deleting or replacing a course folder does not touch it.
+Progress is your [log](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md): every answer you have given, in every course, in one folder that every Parameter player on this computer shares. It is not in the course folder, so deleting or replacing a course folder does not touch it, and another player picks up where Para left off.
 
-| System | Data folder |
+| System | Log folder |
 | --- | --- |
-| macOS | `~/Library/Application Support/org.parameter.para/` |
-| Linux | `~/.local/share/org.parameter.para/` |
-| Windows | `%APPDATA%\org.parameter.para\` |
+| macOS | `~/Library/Application Support/Parameter/log/` |
+| Linux | `~/.local/share/parameter/log/` |
+| Windows | `%APPDATA%\Parameter\log\` |
 
-Inside it:
+Each time Para starts, it writes a file of its own there, so two windows, or Para and another player, never write to the same file. Every player reads all of them.
 
-| Path | Holds |
-| --- | --- |
-| `progress/courses/<source>/attempts.jsonl` | Progress for a course, under its [source](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course-format.md#where-a-course-comes-from): `progress/courses/github.com/someone/music/intervals/` for a course from a repository, and `progress/courses/local/...` for one that is only a folder. A course from a repository keeps its progress wherever its checkout is. The courses that ship with the app come from `github.com/parameter-org/parameter/examples`. |
-| `state.toml` | The course that was open last. |
+**To keep your progress on several computers,** put the log in a folder a sync tool keeps, and say so in `config.toml`, beside the log folder:
 
-To start a course over, close the app and delete that course's `attempts.jsonl`. To move progress to another machine, copy it. To back it up, copy it. The file is plain text, described on [Attempt log](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/attempt-log.md).
+```toml
+log = "~/Dropbox/parameter/log"
+```
+
+Move the files that are already there into the new folder. A sync tool only ever copies files, since no two computers write the same file, so nothing is lost when two computers were used while apart.
+
+**To back it up,** copy the folder. The files are plain text, one answer to a line. Para keeps the course that was open last in its own data folder, `org.parameter.para`, as `state.toml`.

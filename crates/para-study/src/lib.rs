@@ -1,8 +1,8 @@
 //! The study side of Parameter: a learner working through a course.
 //!
 //! A [`Session`] takes a course loaded by `parameter-course`, the learner's
-//! attempt log, a clock, and a retention target. It replays the log with
-//! FSRS, chooses the next question, grades a reply with the course's own
+//! answers to it from the log, a clock, and a retention target. It replays
+//! them with FSRS, chooses the next question, grades a reply with the course's own
 //! check, and appends one line to the log. It never reads the course folder.
 //!
 //! The same course, log, clock, and target always give the same next

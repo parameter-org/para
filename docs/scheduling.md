@@ -7,7 +7,7 @@ This page is the one statement of how Para's scheduler works. Each rule is follo
 
 The scheduler is not part of the standard. The [specifications](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/index.md) say what a course and a log are. This is one way to choose questions from them, using FSRS, and another study tool may choose by other rules. What any scheduler has to do is read the same courses and logs, and never teach a topic before the topics it [requires](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course-format.md#5-requires).
 
-The scheduler is `crates/para-study/src/scheduler.rs`. It is a pure function of four inputs: the course graph, the attempt log, a clock, and a retention target. The same four give the same memory and the same next question. There is no random source.
+The scheduler is `crates/para-study/src/scheduler.rs`. It is a pure function of four inputs: the course graph, the course's answers from the log, a clock, and a retention target. The same four give the same memory and the same next question. There is no random source.
 
 ## Two parts
 
@@ -43,11 +43,11 @@ A course reports a result: a score from 0 to 1, which passed when it reached the
 
 The retention target is FSRS's desired retention. It is the person's, it lies in `0.5..=0.99`, and it changes when a topic is due and nothing about the memory. It is never written to the log. [Using the app](./using.md#retention) says where it is set.
 
-The parameters are FSRS's defaults. FSRS can fit them to a person from their review history, and the attempt log is that history in the form its optimizer reads. Fitting is [not done yet](./limits.md).
+The parameters are FSRS's defaults. FSRS can fit them to a person from their review history, and the log is that history in the form its optimizer reads. Fitting is [not done yet](./limits.md).
 
 ## Replay
 
-Sort the attempts as [Attempt log](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/attempt-log.md#reading) describes, and walk them in that order. Three rules apply to each one.
+Sort the attempts as [the log](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md#reading) describes, and walk them in that order. Three rules apply to each one.
 
 ### Every attempt is a review of its topic
 

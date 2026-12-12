@@ -3191,6 +3191,7 @@ dependencies = [
  "para-study",
  "parameter-compiler",
  "parameter-course",
+ "parameter-log",
  "percent-encoding",
  "serde",
  "tauri",
@@ -3217,7 +3218,7 @@ dependencies = [
 [[package]]
 name = "parameter-compiler"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2b5de362ada9d9a568f81a51dc1331ec145be34a"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#88a574172a771a37ecb9556e7a09607da2f39e51"
 dependencies = [
  "oxc",
  "parameter-course",
@@ -3231,7 +3232,7 @@ dependencies = [
 [[package]]
 name = "parameter-course"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2b5de362ada9d9a568f81a51dc1331ec145be34a"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#88a574172a771a37ecb9556e7a09607da2f39e51"
 dependencies = [
  "mime_guess",
  "serde",
@@ -3242,11 +3243,13 @@ dependencies = [
 [[package]]
 name = "parameter-log"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2b5de362ada9d9a568f81a51dc1331ec145be34a"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#88a574172a771a37ecb9556e7a09607da2f39e51"
 dependencies = [
  "parameter-course",
  "serde",
  "serde_json",
+ "toml",
+ "uuid",
 ]
 
 [[package]]

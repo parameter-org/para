@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use parameter_course::{Answer, Check, Course, Error, Question, Topic};
+use parameter_log::{Log, Writer};
 
 use crate::err;
 use crate::scheduler::{self, Attempt, Graph, Kind, PASSES, Replay, TopicSpec};
@@ -126,33 +126,58 @@ pub struct Session {
     course: Course,
     retention: f32,
     graph: Graph,
-    /// Where attempts are appended.
-    log_path: PathBuf,
-    /// The log, joined to the questions of this course. It is read once,
-    /// when the session is opened, and each new attempt is added to it.
-    log: Vec<Attempt>,
+    /// Where the course comes from, which is how the log names it.
+    source: String,
+    /// The learner's whole log, read and merged, every course in it.
+    log: Log,
+    /// This session's file in the log.
+    writer: Writer,
+    /// This course's answers, joined to its questions as they are now.
+    joined: Vec<Attempt>,
     /// The log, replayed. Each new attempt is added to it, so a step or an
     /// answer does not replay the log again.
     replay: Replay,
 }
 
 impl Session {
-    /// Study a course. `log_path` is the attempt log to replay and append
-    /// to. `retention` is the learner's target, from 0.5 through 0.99.
-    pub fn open(course: Course, log_path: &Path, retention: f32) -> Result<Self, Error> {
+    /// Study a course, identified in the log by `source`. `log` is the
+    /// learner's log, read; `writer` adds this session's answers to it.
+    /// `retention` is the learner's target, from 0.5 through 0.99.
+    pub fn open(course: Course, source: &str, log: Log, writer: Writer, retention: f32) -> Result<Self, Error> {
         scheduler::check_target(retention)?;
         let graph = build_graph(&course.topics, &course.question_order)?;
         let mut session = Self {
             course,
             retention,
-            log_path: log_path.to_path_buf(),
-            log: Vec::new(),
+            source: source.to_string(),
+            log,
+            writer,
+            joined: Vec::new(),
             replay: Replay::new(&graph, &[])?,
             graph,
         };
-        session.log = session.joined_log()?;
-        session.replay = Replay::new(&session.graph, &session.log)?;
+        session.joined = session.joined_log();
+        session.replay = Replay::new(&session.graph, &session.joined)?;
         Ok(session)
+    }
+
+    /// Read what other players, on this device or another, added to the log
+    /// since it was read, and replay it when this course's answers changed.
+    /// A player does this before it chooses what to ask.
+    pub fn catch_up(&mut self) -> Result<(), Error> {
+        if self.log.refresh()? {
+            let joined = self.joined_log();
+            if joined != self.joined {
+                self.replay = Replay::new(&self.graph, &joined)?;
+                self.joined = joined;
+            }
+        }
+        Ok(())
+    }
+
+    /// The lines of the log that could not be read.
+    pub fn log_problems(&self) -> &[parameter_log::Problem] {
+        self.log.problems()
     }
 
     /// The course this session studies.
@@ -160,10 +185,10 @@ impl Session {
         &self.course
     }
 
-    /// The log as it was read and joined to the course (Attempt log 1), with
-    /// each attempt added since. Lines that join no question are left out.
+    /// This course's answers, joined to the course, with each one added
+    /// since. Answers that join no question are left out.
     pub fn attempts(&self) -> &[Attempt] {
-        &self.log
+        &self.joined
     }
 
     /// The log, with each line joined to the questions it is about in the
@@ -176,8 +201,8 @@ impl Session {
     /// gone still names its topic, so the line credits that topic through
     /// the topic's first question. A line whose topic is gone stays in the
     /// file and takes no part in replay.
-    fn joined_log(&self) -> Result<Vec<Attempt>, Error> {
-        Ok(parameter_log::join(&self.course, parameter_log::read(&self.log_path)?))
+    fn joined_log(&self) -> Vec<Attempt> {
+        parameter_log::join(&self.course, self.log.course(&self.source))
     }
 
     #[cfg(test)]
@@ -276,23 +301,28 @@ impl Session {
                 ..Outcome::default()
             });
         };
-        let attempt = Attempt {
+        let attempt = self.writer.answer(Attempt {
+            id: String::new(),
             at: now,
+            course: self.source.clone(),
+            version: None,
             question: reply.question_id.clone(),
             score,
             passed,
             response: graded.response,
             duration: reply.duration.filter(|seconds| seconds.is_finite() && *seconds >= 0.0),
             effort: None,
-        };
-        parameter_log::append(&self.log_path, &attempt)?;
+            player: None,
+        })?;
+        // So that catching up does not count this player's own answer as news.
+        self.log.insert(attempt.clone());
         // An attempt dated before the latest one, after the clock was set
         // back, has its place earlier in the replay.
         if self.replay.push(&self.graph, &attempt).is_err() {
-            self.log.push(attempt);
-            self.replay = Replay::new(&self.graph, &self.log)?;
+            self.joined.push(attempt);
+            self.replay = Replay::new(&self.graph, &self.joined)?;
         } else {
-            self.log.push(attempt);
+            self.joined.push(attempt);
         }
         Ok(Outcome {
             logged: true,
@@ -354,15 +384,19 @@ mod tests {
     use super::*;
     use std::fs;
 
+    use std::path::{Path, PathBuf};
+
     /// The log of a course a test wrote is inside it. An example course is
-    /// only read, so its log is a file that does not exist.
+    /// only read, so its log is a folder that does not exist.
     fn log_of(root: &Path) -> PathBuf {
         if root.starts_with(std::env::temp_dir()) {
-            root.join(".parameter/attempts.jsonl")
+            root.join(".parameter/log")
         } else {
-            std::env::temp_dir().join("parameter-no-log/attempts.jsonl")
+            std::env::temp_dir().join("parameter-no-log/log")
         }
     }
+
+    const SOURCE: &str = "example.com/sums";
 
     fn open(root: &Path) -> Result<Session, Error> {
         let (course, diagnostics) = Course::load(root);
@@ -370,7 +404,14 @@ mod tests {
             let first = diagnostics.into_iter().next().map(|d| d.message);
             err(first.unwrap_or_else(|| "the course did not load".into()))
         })?;
-        Session::open(course, &log_of(root), 0.9)
+        let dir = log_of(root);
+        Session::open(
+            course,
+            SOURCE,
+            Log::open(&dir)?,
+            Writer::new(&dir, "test", "test")?,
+            0.9,
+        )
     }
 
     fn snapshot(root: &Path, now: u64) -> Result<CourseSnapshot, Error> {
@@ -647,11 +688,11 @@ mod tests {
     fn a_partial_last_line_is_not_an_attempt() {
         let root = std::env::temp_dir().join(format!("parameter-partial-{}", std::process::id()));
         write_course(&root);
-        let path = root.join(".parameter/attempts.jsonl");
+        let path = root.join(".parameter/log/test-2026-01-aaaa.jsonl");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
-            "{\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"at\":2,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}",
+            "{\"id\":\"t1\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"id\":\"t2\",\"course\":\"example.com/sums\",\"at\":2,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}",
         )
         .unwrap();
         let early = snapshot(&root, 10)
@@ -669,11 +710,11 @@ mod tests {
     fn a_renamed_topic_starts_over_and_a_line_for_a_gone_topic_is_left_out() {
         let root = std::env::temp_dir().join(format!("parameter-move-{}", std::process::id()));
         write_course(&root);
-        let path = root.join(".parameter/attempts.jsonl");
+        let path = root.join(".parameter/log/test-2026-01-aaaa.jsonl");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
-            "{\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"at\":2,\"question\":\"gone/01\",\"score\":1,\"passed\":true}\n",
+            "{\"id\":\"t3\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"early/01-sum\",\"score\":1,\"passed\":true}\n{\"id\":\"t4\",\"course\":\"example.com/sums\",\"at\":2,\"question\":\"gone/01\",\"score\":1,\"passed\":true}\n",
         )
         .unwrap();
         fs::rename(root.join("src/early"), root.join("src/sums")).unwrap();
@@ -691,12 +732,12 @@ mod tests {
     fn a_topic_the_lock_file_says_moved_keeps_its_progress_and_a_split_credits_each_part() {
         let root = std::env::temp_dir().join(format!("parameter-lock-{}", std::process::id()));
         write_course(&root);
-        let path = root.join(".parameter/attempts.jsonl");
+        let path = root.join(".parameter/log/test-2026-01-aaaa.jsonl");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         let first = open(&root).unwrap().course().question_order["early"][0].clone();
         fs::write(
             &path,
-            format!("{{\"at\":1,\"question\":\"{first}\",\"score\":1,\"passed\":true}}\n"),
+            format!("{{\"id\":\"t5\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"{first}\",\"score\":1,\"passed\":true}}\n"),
         )
         .unwrap();
         // `early` became `sums`, which was later split into `sums` and `carries`.
@@ -742,11 +783,11 @@ mod tests {
     fn a_deleted_question_keeps_credit_on_its_topic() {
         let root = std::env::temp_dir().join(format!("parameter-drop-{}", std::process::id()));
         write_course(&root);
-        let path = root.join(".parameter/attempts.jsonl");
+        let path = root.join(".parameter/log/test-2026-01-aaaa.jsonl");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
-            "{\"at\":1,\"question\":\"early/02-sign\",\"score\":1,\"passed\":true}\n",
+            "{\"id\":\"t6\",\"course\":\"example.com/sums\",\"at\":1,\"question\":\"early/02-sign\",\"score\":1,\"passed\":true}\n",
         )
         .unwrap();
         fs::remove_dir_all(root.join("src/early/02-sign")).unwrap();
@@ -757,6 +798,40 @@ mod tests {
             .find(|card| card.id == "early")
             .unwrap();
         assert_eq!(early.attempts, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn two_viewers_open_at_once_see_each_others_answers() {
+        let root = std::env::temp_dir().join(format!("parameter-two-{}", std::process::id()));
+        write_course(&root);
+        let mut one = open(&root).unwrap();
+        let mut two = open(&root).unwrap();
+        let step = one.current_step(1_000).unwrap().unwrap();
+        one.submit_attempt(
+            &Reply {
+                question_id: step.question_id.clone(),
+                revealed: false,
+                text: Some("anything".into()),
+                choice: Some("anything".into()),
+                score: Some(1.0),
+                response: None,
+                duration: None,
+            },
+            1_001,
+        )
+        .unwrap();
+        assert_eq!(one.attempts().len(), 1);
+        // The second viewer has not looked yet, then catches up before it
+        // chooses, and has the same answer once.
+        assert_eq!(two.attempts().len(), 0);
+        two.catch_up().unwrap();
+        assert_eq!(two.attempts().len(), 1);
+        two.catch_up().unwrap();
+        assert_eq!(two.attempts().len(), 1);
+        // Each viewer wrote, or would write, a file of its own.
+        let files = fs::read_dir(log_of(&root)).unwrap().count();
+        assert_eq!(files, 1);
         let _ = fs::remove_dir_all(&root);
     }
 }

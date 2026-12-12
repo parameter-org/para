@@ -81,10 +81,13 @@ fn write_course(root: &Path, topics: usize) {
     }
 }
 
-/// A log of `attempts` lines, spread over the topics in order and an hour
+/// How the benchmark's course is named in the log.
+const SOURCE: &str = "example.com/bench";
+
+/// A log of `attempts` answers, spread over the topics in order and an hour
 /// apart, ending an hour before `now`. Every topic is learned in its first
 /// three, and every fourth one after that is a miss.
-fn write_log(path: &Path, topics: usize, attempts: usize, now: u64) {
+fn write_log(dir: &Path, topics: usize, attempts: usize, now: u64) {
     let mut text = String::new();
     let start = now - 3_600 * (attempts as u64 + 1);
     for index in 0..attempts {
@@ -94,11 +97,12 @@ fn write_log(path: &Path, topics: usize, attempts: usize, now: u64) {
         let passed = (index / topics) % 4 != 3;
         let score = u8::from(passed);
         text.push_str(&format!(
-            "{{\"at\":{at},\"question\":\"g{:03}/t{topic:04}/0{question}\",\"score\":{score},\"passed\":{passed}}}\n",
+            "{{\"id\":\"b{index}\",\"at\":{at},\"course\":\"{SOURCE}\",\"question\":\"g{:03}/t{topic:04}/0{question}\",\"score\":{score},\"passed\":{passed}}}\n",
             topic / 20
         ));
     }
-    fs::write(path, text).unwrap();
+    fs::create_dir_all(dir).unwrap();
+    fs::write(dir.join("bench-2026-01-0000.jsonl"), text).unwrap();
 }
 
 /// The fastest of a few runs, which is the one least disturbed.
@@ -129,7 +133,7 @@ fn main() {
     for (topics, attempts) in [(50, 1_000), (500, 10_000), (500, 100_000), (2_000, 100_000)] {
         let root = base.join(format!("{topics}-{attempts}"));
         write_course(&root, topics);
-        let log = root.join("log.jsonl");
+        let log = root.join("log");
         write_log(&log, topics, attempts, now);
 
         let (validated, report) = time(3, || validate(&root));
@@ -137,7 +141,9 @@ fn main() {
         // Opening is loading the course, then replaying the log against it.
         let (opened, mut session) = time(3, || {
             let course = Course::load(&root).0.unwrap();
-            Session::open(course, &log, 0.9).unwrap()
+            let read = parameter_log::Log::open(&log).unwrap();
+            let writer = parameter_log::Writer::new(&log, "bench", "bench").unwrap();
+            Session::open(course, SOURCE, read, writer, 0.9).unwrap()
         });
         let (listed, _) = time(3, || session.course().mdx_sources().unwrap());
 

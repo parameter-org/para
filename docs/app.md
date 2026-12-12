@@ -11,7 +11,7 @@ Para is a player of Parameter courses. It loads a course with Parameter's `param
 course folder ──▶ parameter-course ──┐
                   load and check,     │
                   parameter-compiler  ├─▶ process (src-tauri) ◀── commands, course:// ──▶ page (src)
-attempt log ───▶ para-study ─────────┘   holds the open course                           shows cards,
+the log ──────▶ para-study ─────────┘   holds the open course                           shows cards,
                   replay, choose, grade                                                   compiles MDX
 ```
 
@@ -20,14 +20,14 @@ attempt log ───▶ para-study ─────────┘   holds the o
 `open_example` opens a course that ships with the app, `open_course` opens a folder the person chose, and `reopen_course` opens the one that was open last.
 
 1. `Course::load`, from the course side, reads the folder in [one pass](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) and returns everything it found. With an error, the course does not open. The same lines are printed to the process's stderr.
-2. `Session::open`, from the study side, takes that course, the [retention target](./using.md#retention), and the course's [log](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/attempt-log.md), and replays the log once.
+2. `Session::open`, from the study side, takes that course, the [retention target](./using.md#retention), and the learner's [log](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md), read and merged, and replays the log once.
 3. The page asks for the build with `course_build`. `parameter-compiler` compiles every lesson, prompt, and component and links every import, off the main thread, as [Builder](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/builder.md) describes. A file that does not build is an error like any other.
 
 After that the course is held in memory: its files read, its graph built, its log replayed, and every module built. The course folder is not read again for a step or an answer, and the log is not replayed again.
 
 The page shows one course for as long as it lives. Choosing another course opens it and reloads the page, so no module of the course before it is still loaded.
 
-Neither crate chooses where the log is or what the target is. Both are arguments. The process chooses both, in `src-tauri/src/settings.rs` and `commands.rs`.
+Neither crate chooses where the log is or what the target is. Both are arguments. The process finds the log with `parameter_log::Home`, which every player shares, and the target in `src-tauri/src/settings.rs`.
 
 ## A step
 
@@ -54,7 +54,7 @@ Otherwise the question's own check grades the reply, with `Check::grade` from `p
 
 The page never asks the learner how hard an answer felt, so it writes no `effort`.
 
-A graded reply appends one line to the log, as [Attempt log 2](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/attempt-log.md) describes, flushes it to disk, and adds the attempt to the replay the session holds. The outcome sent back to the page says whether a line was written, the score and whether it passed, whether an `exact` or `choice` answer was correct, and the criterion text when there is one.
+A graded reply adds one answer to the log, as [the log's specification](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md) describes: to this session's own file, flushed to disk. The session adds it to the replay it holds. Before each step and snapshot, the session catches up on answers other players added, reading only what is new, and replays only when this course's answers changed. The outcome sent back to the page says whether a line was written, the score and whether it passed, whether an `exact` or `choice` answer was correct, and the criterion text when there is one.
 
 ## The commands
 
