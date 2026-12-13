@@ -1,6 +1,6 @@
-// The question elements a player gives a question's own file, as the player specification
-// says: `<Choice>` with its `<Option>`s, and `<Input>`. Each draws where the course wrote
-// it, and answers through the card it is on. They grade nothing: the app's process grades
+// The question elements of the `parameter` module, which a question's own file imports, as
+// the player specification says: `<Choice>` with its `<Option>`s, and `<Input>`. Each draws
+// where the course wrote it, and answers through the card it is on. They grade nothing: the app's process grades
 // from the file, so `correct` and `answer` here only show the answer once it is given.
 
 import { Children, createContext, isValidElement, type ReactElement, type ReactNode, useContext, useId } from "react";
@@ -95,7 +95,7 @@ export function Choice({ children }: { children?: ReactNode }) {
   );
 }
 
-export function Input(_: { answer: string | string[] }) {
+export function Input(_: { answer: string | readonly string[] }) {
   const asking = useContext(AskingContext);
   if (!asking) return <input className="line field" aria-label="Answer" disabled />;
   return (
@@ -118,6 +118,3 @@ export function Input(_: { answer: string | string[] }) {
     />
   );
 }
-
-/** What a question's body is given, as MDX gives a body components. */
-export const questionElements = { Choice, Option, Input };

@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { explain, loadStep, recordLesson, submitAnswer } from "./api";
 import { type AskCard, type Card, cardsFor, progressOf, scheduleNote, verdict } from "./cards";
 import { CourseContent } from "./content";
-import { type Asking, AskingContext, questionElements } from "./elements";
+import { type Asking, AskingContext } from "./elements";
 import { type KeyHandler, type Keys, KeysContext, type Question, QuestionContext } from "./runtime";
 import { choiceForKey, dueIn, modifierLabel } from "./text";
 import type { Step, TopicCard } from "./types";
@@ -418,7 +418,7 @@ function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps
       <QuestionContext.Provider value={question}>
         <AskingContext.Provider value={elements}>
           <div className="prompt">
-            <CourseContent path={step.promptPath} components={questionElements} />
+            <CourseContent path={step.promptPath} />
           </div>
         </AskingContext.Provider>
       </QuestionContext.Provider>

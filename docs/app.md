@@ -37,7 +37,7 @@ Neither crate chooses where the log is or what the target is. Both are arguments
 - the topic, its title, and whether it has a lesson and whether to show it first
 - the course paths of the lesson's file and the prompt's file. The page loads both by path, so no source is sent.
 - the question path
-- how the question is answered: `choice`, with each option's text for picking one by its key, `input`, or `custom`. The prompt draws the question itself: the page gives a prompt the player's elements, `Choice`, `Option`, and `Input`, from `src/elements.tsx`, as MDX components, and they draw where the course wrote them. The answer key stays in the process until a reveal or a graded answer.
+- how the question is answered: `choice`, with each option's text for picking one by its key, `input`, or `custom`. The prompt draws the question itself: a question's file imports `Choice`, `Option`, and `Input` from the `parameter` module, which Para implements in `src/elements.tsx`, and they draw where the course wrote them. The answer key stays in the process until a reveal or a graded answer.
 - the successes so far, the answers so far, and how many successes a topic needs
 
 ## Grading

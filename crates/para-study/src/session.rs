@@ -489,7 +489,11 @@ mod tests {
     fn question(root: &Path, path: &str, answer: &str, prompt: &str) {
         let file = root.join(format!("src/{path}/question.mdx"));
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, format!("{prompt}\n\n{answer}\n")).unwrap();
+        fs::write(
+            file,
+            format!("import {{ Choice, Option, Input }} from \"parameter\"\n\n{prompt}\n\n{answer}\n"),
+        )
+        .unwrap();
     }
 
     fn write_course(root: &Path) {

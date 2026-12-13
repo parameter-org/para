@@ -1,8 +1,10 @@
 // The module a course imports as "parameter", as the player specification describes it. It is
 // the whole surface between course code and the app, so it is small on purpose: a component
-// answers the question it is in, and can ask for the keyboard.
+// answers the question it is in, and can ask for the keyboard, and a question's own file
+// imports the question elements, `Choice`, `Option`, and `Input`, from `elements.tsx`.
 
 import { createContext, useContext, useEffect, useRef } from "react";
+import { Choice, Input, Option } from "./elements";
 
 /** What a question observed: a score from 0 to 1, and what the learner did. */
 export interface Result {
@@ -51,4 +53,4 @@ export function useKeys(handler: KeyHandler): void {
  * What course code receives for `import ... from "parameter"`. `@parameter-org/types` describes
  * that module to a course, and this has to be what it describes.
  */
-export const courseModule: typeof import("parameter") = { useQuestion, useKeys };
+export const courseModule: typeof import("parameter") = { useQuestion, useKeys, Choice, Option, Input };

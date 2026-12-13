@@ -42,7 +42,7 @@ function appModules(): Plugin {
       if (file === "jsx-runtime") return reexport("react/jsx-runtime", false);
       // The `parameter` module, as `runtime.ts` implements it and checks it against @parameter-org/types.
       if (file === "parameter")
-        return `import { courseModule } from ${JSON.stringify(runtime)};\nexport const { useQuestion, useKeys } = courseModule;`;
+        return `import { courseModule } from ${JSON.stringify(runtime)};\nexport const { useQuestion, useKeys, Choice, Option, Input } = courseModule;`;
       return undefined;
     },
     // The import map goes ahead of every module script.
