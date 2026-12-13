@@ -3,7 +3,7 @@
 // it, and answers through the card it is on. They grade nothing: the app's process grades
 // from the file, so `correct` and `answer` here only show the answer once it is given.
 
-import { Children, createContext, isValidElement, type ReactElement, type ReactNode, useContext } from "react";
+import { Children, createContext, isValidElement, type ReactElement, type ReactNode, useContext, useId } from "react";
 
 /** What the card a question is on lets its elements do. */
 export interface Asking {
@@ -39,27 +39,46 @@ export function Option({ children }: OptionProps) {
 
 export function Choice({ children }: { children?: ReactNode }) {
   const asking = useContext(AskingContext);
+  const group = useId();
   const options = Children.toArray(children).filter(
     (child): child is ReactElement<OptionProps> => isValidElement(child) && child.type === Option,
   );
   const settled = asking?.settled ?? false;
+  const locked = !asking?.open || asking.busy;
+  // Each option is a label around a radio button, as a form does it: the whole option is
+  // what is picked, it can hold images, paragraphs, and components, and a control inside
+  // it, such as a button that plays a sound, works without picking the option.
   return (
-    <div className={settled ? "choices settled" : "choices"} role="group" aria-label="Options">
+    <div className={settled ? "choices settled" : "choices"} role="radiogroup" aria-label="Options">
       {options.map((option, n) => {
         const right = settled && option.props.correct === true;
         const picked = asking?.picked === n;
-        const classes = [picked && "picked", right && "right", settled && picked && !right && "wrong"]
+        const classes = ["option", picked && "picked", right && "right", settled && picked && !right && "wrong"]
           .filter(Boolean)
           .join(" ");
         return (
-          <button
-            key={option.key ?? n}
-            type="button"
-            className={classes}
-            aria-keyshortcuts={n < 9 ? String(n + 1) : undefined}
-            disabled={!asking?.open || asking.busy}
-            onClick={() => asking?.pick(n)}
-          >
+          <label key={option.key ?? n} className={classes} aria-keyshortcuts={n < 9 ? String(n + 1) : undefined}>
+            <input
+              type="radio"
+              className="pick"
+              name={group}
+              checked={picked}
+              disabled={locked}
+              onChange={() => asking?.pick(n)}
+              onKeyDown={(event) => {
+                // Picking answers the question, so the arrows move between options without
+                // picking one, and Enter or Space picks the one in focus.
+                const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+                if (step) {
+                  event.preventDefault();
+                  const radios = event.currentTarget.closest(".choices")?.querySelectorAll<HTMLInputElement>(".pick");
+                  if (radios?.length) radios[(n + step + radios.length) % radios.length].focus();
+                } else if (event.key === "Enter") {
+                  event.preventDefault();
+                  asking?.pick(n);
+                }
+              }}
+            />
             {settled ? (
               <span className="mark" aria-hidden="true">
                 {right ? "✓" : picked ? "✗" : ""}
@@ -67,9 +86,9 @@ export function Choice({ children }: { children?: ReactNode }) {
             ) : n < 9 ? (
               <Key>{String(n + 1)}</Key>
             ) : null}
-            <span>{option.props.children}</span>
+            <span className="body">{option.props.children}</span>
             {settled && picked ? <span className="label">your pick</span> : null}
-          </button>
+          </label>
         );
       })}
     </div>

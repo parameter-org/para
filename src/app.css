@@ -370,7 +370,8 @@ div.prompt img,
   gap: 0.55rem;
 }
 
-.choices button {
+.choices button,
+.choices .option {
   display: flex;
   align-items: center;
   gap: 0.9rem;
@@ -392,36 +393,83 @@ div.prompt img,
   transform: scale(0.985);
 }
 
-.choices button.picked {
-  border-color: var(--ink);
-  background: var(--wash);
-}
-
-.choices button.right {
-  border-color: var(--ink);
-}
-
-.choices button .label {
-  margin: 0 0 0 auto;
-  flex: none;
-}
-
 .choices button:disabled {
   opacity: 1;
   cursor: default;
 }
 
-.choices.settled button:not(.right):not(.picked) {
+/* An option of a question: a label around a radio button, which is hidden and still
+   reached by Tab and the arrow keys. */
+
+.choices .option {
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.choices .option:has(.pick:disabled) {
+  cursor: default;
+}
+
+.choices .option:active:has(.pick:enabled) {
+  transform: scale(0.985);
+}
+
+.choices .option:has(.pick:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.choices .pick {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.choices .option .body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* What an option holds: paragraphs one under another, and an image at its own size. */
+.choices .option .body > p {
+  margin: 0;
+}
+
+.choices .option .body > p + p {
+  margin-top: 0.4rem;
+}
+
+.choices .option .body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.choices .option.picked {
+  border-color: var(--ink);
+  background: var(--wash);
+}
+
+.choices .option.right {
+  border-color: var(--ink);
+}
+
+.choices .option .label {
+  margin: 0 0 0 auto;
+  flex: none;
+}
+
+.choices.settled .option:not(.right):not(.picked) {
   opacity: 0.4;
 }
 
-.choices.settled button.wrong {
+.choices.settled .option.wrong {
   background: transparent;
   color: var(--muted);
   border-color: var(--line);
 }
 
-.choices.settled button.wrong span:not(.label):not(.mark) {
+.choices.settled .option.wrong .body {
   text-decoration: line-through;
   text-decoration-thickness: 1px;
 }

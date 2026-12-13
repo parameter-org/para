@@ -1,6 +1,16 @@
-Which is higher, 220 Hz or 440 Hz?
+import Listen from "@course/components/Listen.tsx"
+
+Play each note. Which is higher?
 
 <Choice>
-  <Option>220 Hz</Option>
-  <Option correct>440 Hz</Option>
+  <Option>
+    <Listen notes={[220]} label="Play" space={false} />
+
+    The first, at 220 Hz
+  </Option>
+  <Option correct>
+    <Listen notes={[440]} label="Play" space={false} />
+
+    The second, at 440 Hz
+  </Option>
 </Choice>

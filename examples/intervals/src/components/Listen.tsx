@@ -3,8 +3,17 @@ import { useRef, useState } from "react";
 import "./Listen.css";
 
 // Plays the notes one after another as sine tones. Frequencies are in hertz. The space
-// bar plays them too, while the card this is on is the current one.
-export default function Listen({ notes, label = "Play" }: { notes: number[]; label?: string }) {
+// bar plays them too, while the card this is on is the current one, unless `space` is
+// false, as for several on one card.
+export default function Listen({
+  notes,
+  label = "Play",
+  space = true,
+}: {
+  notes: number[];
+  label?: string;
+  space?: boolean;
+}) {
   const audio = useRef<AudioContext | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -35,7 +44,7 @@ export default function Listen({ notes, label = "Play" }: { notes: number[]; lab
   }
 
   useKeys((event) => {
-    if (event.key !== " ") return false;
+    if (!space || event.key !== " ") return false;
     void play();
     return true;
   });
@@ -43,7 +52,13 @@ export default function Listen({ notes, label = "Play" }: { notes: number[]; lab
   return (
     <p>
       <button type="button" className="listen-play" onClick={play}>
-        {label} <kbd aria-hidden="true">space</kbd>
+        {label}
+        {space ? (
+          <>
+            {" "}
+            <kbd aria-hidden="true">space</kbd>
+          </>
+        ) : null}
       </button>
       {failed ? " Audio did not start." : null}
     </p>

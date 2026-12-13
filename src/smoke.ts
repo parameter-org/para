@@ -116,7 +116,7 @@ export async function smoke(): Promise<void> {
     if (shown) throw new Error(`an error is on screen: ${shown.textContent}`);
 
     const field = current("input.field");
-    const choice = current(".choices button");
+    const choice = current(".choices .option");
     if (field instanceof HTMLInputElement) {
       // React reads the value through its own setter, so set it the way typing would.
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "not the answer");
@@ -133,7 +133,7 @@ export async function smoke(): Promise<void> {
     const verdict = await until(() => current(".verdict"), "the verdict");
     lines.push(`verdict: ${verdict.textContent}`);
     // A wrong answer is followed by the right one.
-    const shownAnswer = field ? current(".keyed .answer") : current(".choices.settled button.right");
+    const shownAnswer = field ? current(".keyed .answer") : current(".choices.settled .option.right");
     if (!shownAnswer) throw new Error("the right answer is not shown after a wrong one");
     lines.push(`then the answer: ${shownAnswer.textContent?.replace(/\s+/g, " ").trim()}`);
     const note = await until(() => current(".schedule"), "the schedule note");
@@ -156,21 +156,31 @@ export async function smoke(): Promise<void> {
         const found = current("div.prompt");
         const card = found?.closest(".card");
         if (!found || card === previous) return null;
-        const answerable = card?.querySelector(".name-it button, .choices button, input.field");
+        const answerable = card?.querySelector(".name-it button, .choices .option, input.field");
         return answerable ? found : null;
       }, "the next question");
       previous = asked.closest(".card");
       const picker = asked.querySelector<HTMLButtonElement>(".name-it button");
-      const option = current(".choices button");
+      const option = current(".choices .option");
       const typed = current("input.field");
       if (picker) {
         picker.click();
         viaComponent = true;
         lines.push(`answered through a component: ${picker.textContent?.trim()}`);
       } else if (option) {
+        // A control inside an option works without picking it.
+        const inner = option.querySelector<HTMLButtonElement>(".body button");
+        if (inner) {
+          inner.click();
+          await wait(150);
+          if (current(".verdict") || option.querySelector<HTMLInputElement>(".pick")?.checked) {
+            throw new Error("pressing a button inside an option picked the option");
+          }
+          lines.push("a button inside an option worked without picking it");
+        }
         option.click();
         viaChoice = true;
-        const options = current(".choices")?.querySelectorAll("button").length ?? 0;
+        const options = current(".choices")?.querySelectorAll(".option").length ?? 0;
         lines.push(`answered a choice of ${options} options: picked ${option.textContent?.replace(/^\d/, "").trim()}`);
       } else if (typed instanceof HTMLInputElement) {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(typed, "880");
@@ -185,7 +195,7 @@ export async function smoke(): Promise<void> {
       }
       const said = await until(() => current(".verdict"), "a verdict");
       if (viaComponent) lines.push(`verdict: ${said.textContent}`);
-      if (option && !current(".choices.settled button.right"))
+      if (option && !current(".choices.settled .option.right"))
         throw new Error("a choice does not mark its right option");
       const count = document.querySelectorAll(".card").length;
       press("Enter");

@@ -30,6 +30,7 @@ When nothing is ready to teach and nothing is due, the session is empty. Come ba
 | --- | --- |
 | Enter | Moves on from a lesson or a verdict. Checks a typed answer. |
 | 1 to 9 | Picks the option in that place. An option that is one letter, such as `G`, also answers to that letter. |
+| Tab, then arrows | Moves between the options without picking one. Enter or Space picks the one in focus. |
 | Cmd or Ctrl with L | Opens or closes the lesson above a question. |
 
 Arrow keys, Space, and the trackpad scroll, as they do on any page. A component in a course can take keys for itself while its card is the current one.

@@ -20,6 +20,10 @@ import type { Step, TopicCard } from "./types";
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
+  // A radio button or a checkbox takes a key, and is not typed into.
+  if (target instanceof HTMLInputElement && ["radio", "checkbox", "button", "submit", "range"].includes(target.type)) {
+    return false;
+  }
   return (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && !target.disabled;
 }
 
