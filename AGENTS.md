@@ -19,7 +19,7 @@ Para is one player of the [Parameter](https://github.com/parameter-org/parameter
 | `crates/para-study/tests/graph_stress.rs` | Simulated learners against the scheduler. |
 | `crates/para-study/examples/bench.rs` | The benchmark. |
 | `src-tauri/src` | The app's process: `commands.rs`, `protocol.rs` for the `course://` scheme, `settings.rs`, and `wire.rs`, Para's copies of the values from the Parameter crates that the page receives. |
-| `src` | The page: `App.tsx` for the chooser, `Session.tsx` for the cards, `course.ts` and `content.tsx` for building and showing a body, `runtime.ts` for the `parameter` module, `links.ts` for opening links, `app.css` and `tokens.css` for the look, `smoke.ts` for the self-check. |
+| `src` | The page: `App.tsx` for the chooser, `Session.tsx` for the cards, `course.ts` and `content.tsx` for building and showing a body, `runtime.ts` for the `parameter` module, `elements.tsx` for the question elements `Choice`, `Option`, and `Input`, `links.ts` for opening links, `app.css` and `tokens.css` for the look, `smoke.ts` for the self-check. |
 | `src/bindings` | TypeScript types written by `cargo test` from the Rust types. Do not edit by hand. |
 | `examples`, `conformance/player` | Copies from the pinned Parameter version, written by `npm run sync`: the example courses, with `examples/VERSION`, the commit they came from, which the log records as their version, and the player conformance course that `npm run check:app` opens. |
 | `docs` | Using Para, scheduling, the app, and limits. |

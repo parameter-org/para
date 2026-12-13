@@ -319,8 +319,7 @@ div.prompt img,
   margin: 1.1rem 0 0;
 }
 
-.keyed .paper p,
-.echo {
+.keyed .paper p {
   font-family: var(--serif);
   font-size: 1.15rem;
   line-height: 1.5;
@@ -328,14 +327,9 @@ div.prompt img,
   white-space: pre-line;
 }
 
-.echo {
-  color: var(--muted);
-}
-
 /* Fields */
 
-.line,
-.writing {
+.line {
   display: block;
   width: 100%;
   margin: 0.2rem 0 0;
@@ -349,24 +343,23 @@ div.prompt img,
   padding: 0.45rem 0 0.5rem;
 }
 
-.line:focus,
-.writing:focus {
+.line:focus {
   outline: none;
 }
 
-.writing {
-  min-height: 2.9rem;
-  resize: none;
-  overflow: hidden;
+.line:disabled {
+  color: var(--ink);
+  opacity: 1;
 }
 
-.writing:disabled {
-  color: var(--muted);
-  border-bottom-color: var(--line);
-}
-
-.writing::placeholder {
-  color: var(--faint);
+/* An `<Input>` written in a sentence is a gap in it, as wide as what is typed. */
+.prompt p .line {
+  display: inline-block;
+  width: auto;
+  margin: 0 0.15em;
+  padding: 0 0.15em;
+  font-size: inherit;
+  line-height: inherit;
 }
 
 /* Choices */
@@ -491,18 +484,6 @@ button.primary kbd {
 .actions button.primary {
   padding: 0.62rem 0.8rem 0.62rem 1.1rem;
   line-height: 1;
-}
-
-.actions.rate {
-  margin-top: 1rem;
-}
-
-.actions.rate button {
-  padding: 0.6rem 1rem 0.6rem 0.7rem;
-}
-
-.ask-rate {
-  margin: 1.1rem 0 0;
 }
 
 /* What a course draws. A plain element in a lesson or a prompt looks like the app's,

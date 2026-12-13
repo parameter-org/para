@@ -12,26 +12,15 @@ export function dueIn(daysAhead: number): string {
   return `in about ${Math.round(daysAhead / 30)} months`;
 }
 
-/** How a learner judges their own answer against the criterion, in the order of their keys. */
-export const JUDGMENTS: { score: number; label: string }[] = [
-  { score: 0, label: "Missed it" },
-  { score: 0.5, label: "Partly" },
-  { score: 1, label: "Got it" },
-];
-
-export function judgmentForKey(key: string): number | null {
-  const index = Number(key) - 1;
-  return Number.isInteger(index) && index >= 0 && index < JUDGMENTS.length ? JUDGMENTS[index].score : null;
-}
-
-// Position wins over a choice whose text is that digit, so the printed number is the contract.
-// A one-character choice still answers to itself, so F, G, and B do not need the number.
-export function choiceForKey(key: string, choices: readonly string[]): string | null {
+// The place of the option a key picks, from 0. Position wins over an option whose text is
+// that digit, so the printed number is the contract. A one-character option still answers
+// to itself, so F, G, and B do not need the number.
+export function choiceForKey(key: string, options: readonly string[]): number | null {
   if (key.length !== 1) return null;
   const index = key >= "1" && key <= "9" ? Number(key) - 1 : -1;
-  if (index >= 0 && index < choices.length) return choices[index];
+  if (index >= 0 && index < options.length) return index;
   const letter = key.toLowerCase();
-  const matches = choices.filter((choice) => choice.trim().toLowerCase() === letter);
+  const matches = options.flatMap((option, n) => (option.trim().toLowerCase() === letter ? [n] : []));
   return matches.length === 1 ? matches[0] : null;
 }
 

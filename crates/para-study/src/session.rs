@@ -70,18 +70,17 @@ pub struct Step {
     pub passes: u32,
 }
 
-/// What the app needs to draw the answer. The answer key stays here.
+/// How the question is answered, for the page's keys and buttons. The
+/// prompt draws the question itself, and the answer key stays here.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 #[ts(export)]
 pub enum CheckView {
-    Exact,
-    Choice {
-        choices: Vec<String>,
-    },
-    #[serde(rename = "self")]
-    SelfRate,
-    /// A component in the prompt reports the score.
+    /// `<Choice>`: each option's text, in order, for picking one by its key.
+    Choice { options: Vec<String> },
+    /// `<Input>`.
+    Input,
+    /// A component of the course's own answers.
     Custom,
 }
 
@@ -91,13 +90,12 @@ pub enum CheckView {
 pub struct Reply {
     pub question_id: String,
     pub revealed: bool,
-    /// What the learner typed: an `exact` answer, or a `self` answer.
+    /// What the learner typed into an `<Input>`.
     pub text: Option<String>,
-    /// The choice they picked.
-    pub choice: Option<String>,
-    /// From 0 to 1: the learner's judgment of a `self` answer, or what a
-    /// component reported. The check works out an `exact` or `choice` score
-    /// itself.
+    /// The option they picked, by its place, from 0.
+    pub choice: Option<u32>,
+    /// From 0 to 1: what a component reported. The check works out a choice's
+    /// or a typed answer's score itself.
     pub score: Option<f64>,
     /// What a component says the learner did.
     pub response: Option<String>,
@@ -115,8 +113,9 @@ pub struct Outcome {
     /// Whether the score reached the question's pass mark.
     pub passed: Option<bool>,
     pub correct: Option<bool>,
-    /// The accepted answer or the criterion, as plain text.
-    pub criterion: Option<String>,
+    /// The right answer, as plain text: the correct option, or the first
+    /// accepted answer.
+    pub answer: Option<String>,
 }
 
 /// A course being studied: a loaded course, its graph, and the learner's log
@@ -331,26 +330,20 @@ impl Session {
             .ok_or_else(|| err(format!("missing question `{}`", reply.question_id)))?;
         if reply.revealed {
             return Ok(Outcome {
-                criterion: question.check.answer_text(),
+                answer: question.check.answer_text(),
                 ..Outcome::default()
             });
         }
         let graded = question.check.grade(
             &Given {
                 text: reply.text.clone(),
-                choice: reply.choice.clone(),
+                choice: reply.choice.map(|n| n as usize),
                 score: reply.score,
                 response: reply.response.clone(),
             },
             question.pass,
         )?;
-        let (Some(score), Some(passed)) = (graded.score, graded.passed) else {
-            // A `self` answer waits for the learner's judgment.
-            return Ok(Outcome {
-                criterion: graded.criterion,
-                ..Outcome::default()
-            });
-        };
+        let (score, passed) = (graded.score, graded.passed);
         let answer = self.writer.answer(Answer {
             id: String::new(),
             at: now,
@@ -380,7 +373,7 @@ impl Session {
             score: Some(score),
             passed: Some(passed),
             correct: graded.correct,
-            criterion: graded.criterion,
+            answer: graded.answer,
         })
     }
 }
@@ -407,11 +400,10 @@ fn build_graph(
 
 fn check_view(question: &Question) -> CheckView {
     match &question.check {
-        Check::Exact { .. } => CheckView::Exact,
-        Check::Choice { choices, .. } => CheckView::Choice {
-            choices: choices.clone(),
+        Check::Choice { options, .. } => CheckView::Choice {
+            options: options.clone(),
         },
-        Check::SelfRate { .. } => CheckView::SelfRate,
+        Check::Input { .. } => CheckView::Input,
         Check::Custom => CheckView::Custom,
     }
 }
@@ -493,10 +485,11 @@ mod tests {
         fs::write(dir.join("topic.mdx"), format!("+++\n{header}+++\n\n{lesson}\n")).unwrap();
     }
 
-    fn question(root: &Path, path: &str, check: &str, prompt: &str) {
+    /// Write a question: its prompt, then how it is answered.
+    fn question(root: &Path, path: &str, answer: &str, prompt: &str) {
         let file = root.join(format!("src/{path}/question.mdx"));
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, format!("+++\n{check}+++\n\n{prompt}\n")).unwrap();
+        fs::write(file, format!("{prompt}\n\n{answer}\n")).unwrap();
     }
 
     fn write_course(root: &Path) {
@@ -519,28 +512,23 @@ mod tests {
             "requires = [\"early\"]\n",
             "Use the sum inside a larger problem.",
         );
-        question(
-            root,
-            "early/01-sum",
-            "kind = \"exact\"\naccept = [\"5\"]\n",
-            "What is 2 + 3?",
-        );
+        question(root, "early/01-sum", "<Input answer=\"5\" />", "What is 2 + 3?");
         question(
             root,
             "early/02-sign",
-            "kind = \"choice\"\nchoices = [\"5\", \"-5\"]\nanswer = \"-5\"\n",
+            "<Choice>\n  <Option>5</Option>\n  <Option correct>-5</Option>\n</Choice>",
             "What is 4 + −9?",
         );
         question(
             root,
             "late/01-use",
-            "kind = \"self\"\ncriterion = \"The same operation is done to both sides.\"\n",
-            "Explain the step.",
+            "<Input answer=\"both sides\" />",
+            "Where is the step done?",
         );
         question(
             root,
             "late/02-tap",
-            "kind = \"custom\"\n",
+            "",
             "import Tap from \"@course/components/Tap.tsx\"\n\n<Tap />",
         );
     }
@@ -591,7 +579,7 @@ mod tests {
                 revealed: false,
                 text: Some("no".into()),
                 choice: None,
-                score: Some(1.0),
+                score: None,
                 response: None,
                 duration: None,
             },
@@ -600,7 +588,7 @@ mod tests {
         assert!(wrong.is_err());
 
         let step = current_step(&root, 1_004).unwrap().unwrap();
-        assert!(matches!(step.check, CheckView::Exact));
+        assert!(matches!(step.check, CheckView::Input));
         let graded = submit_answer(
             &root,
             &Reply {
@@ -637,9 +625,9 @@ mod tests {
             let step = current_step(&root, now).unwrap().unwrap();
             assert_eq!(step.topic, "early");
             let (text, choice) = match &step.check {
-                CheckView::Exact => (Some("5".to_string()), None),
-                CheckView::Choice { .. } => (None, Some("-5".to_string())),
-                other => panic!("early only has exact and choice, got {other:?}"),
+                CheckView::Input => (Some("5".to_string()), None),
+                CheckView::Choice { .. } => (None, Some(1)),
+                other => panic!("early only has an input and a choice, got {other:?}"),
             };
             let graded = submit_answer(
                 &root,
@@ -661,12 +649,12 @@ mod tests {
         let step = current_step(&root, now).unwrap().unwrap();
         assert_eq!(step.topic, "late");
         assert_eq!(step.kind, Kind::Teach);
-        let self_pending = submit_answer(
+        let revealed = submit_answer(
             &root,
             &Reply {
                 question_id: step.question_id.clone(),
-                revealed: false,
-                text: Some("both sides".into()),
+                revealed: true,
+                text: None,
                 choice: None,
                 score: None,
                 response: None,
@@ -675,8 +663,8 @@ mod tests {
             now + 1,
         )
         .unwrap();
-        assert!(!self_pending.logged);
-        assert!(self_pending.criterion.unwrap().contains("both sides"));
+        assert!(!revealed.logged);
+        assert_eq!(revealed.answer.as_deref(), Some("both sides"));
         let still = current_step(&root, now + 2).unwrap().unwrap();
         assert_eq!(still.question_id, step.question_id);
         let _ = fs::remove_dir_all(&root);
@@ -706,7 +694,7 @@ mod tests {
         assert_eq!(step.topic, "foundations/integers");
         assert_eq!(step.kind, Kind::Teach);
         assert!(step.show_lesson);
-        assert!(matches!(step.check, CheckView::Exact));
+        assert!(matches!(step.check, CheckView::Input));
     }
 
     #[test]
@@ -731,7 +719,7 @@ mod tests {
         assert!(step.has_lesson);
         assert_eq!(step.lesson_path, "src/01-higher/topic.mdx");
         assert_eq!(step.prompt_path, "src/01-higher/01-which-is-higher/question.mdx");
-        assert!(matches!(step.check, CheckView::Exact));
+        assert!(matches!(step.check, CheckView::Input));
         let octave = snap.topics.iter().find(|card| card.id == "octave").unwrap();
         assert_eq!(octave.status, Status::Locked);
     }
@@ -796,7 +784,7 @@ mod tests {
         fs::rename(root.join("src/early"), root.join("src/sums")).unwrap();
         topic(&root, "late", "requires = [\"sums\"]\n", "Later.");
         topic(&root, "carries", "", "Carry the ten.");
-        question(&root, "carries/one", "kind = \"exact\"\naccept = [\"1\"]\n", "Carry?");
+        question(&root, "carries/one", "<Input answer=\"1\" />", "Carry?");
         fs::write(
             root.join("parameter.lock"),
             "[[moved]]\nfrom = \"early\"\nto = [\"sums\", \"carries\"]\n",
@@ -813,12 +801,7 @@ mod tests {
     fn a_question_in_a_group_is_joined_by_its_whole_path() {
         let root = std::env::temp_dir().join(format!("parameter-deep-{}", std::process::id()));
         write_course(&root);
-        question(
-            &root,
-            "early/harder/carry",
-            "kind = \"exact\"\naccept = [\"12\"]\n",
-            "What is 7 + 5?",
-        );
+        question(&root, "early/harder/carry", "<Input answer=\"12\" />", "What is 7 + 5?");
         let course = open(&root).unwrap();
         // The topic is the longest start of the name that is a topic. A
         // question that is gone counts for its topic's first question.
@@ -865,7 +848,7 @@ mod tests {
                 question_id: step.question_id.clone(),
                 revealed: false,
                 text: Some("anything".into()),
-                choice: Some("anything".into()),
+                choice: Some(0),
                 score: Some(1.0),
                 response: None,
                 duration: None,
@@ -900,7 +883,7 @@ mod tests {
                     question_id: step.question_id.clone(),
                     revealed: false,
                     text: Some("anything".into()),
-                    choice: Some("anything".into()),
+                    choice: Some(0),
                     score: Some(1.0),
                     response: None,
                     duration: None,

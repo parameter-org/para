@@ -3,17 +3,18 @@
 // way any page does, so a lesson taller than the window is simply scrolled. Moving on
 // brings the next card to the top.
 //
-// Input is deliberately small. Enter moves on. A digit picks a choice or a judgment. The
-// platform key with L shows the lesson. Everything else is left to the page: arrows and
+// Input is deliberately small. Enter moves on. A digit picks an option. The platform key
+// with L shows the lesson. Everything else is left to the page: arrows and
 // the trackpad scroll, and a component in a lesson or a question gets the pointer on its
 // own elements and can ask for the keyboard with `useKeys`.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { explain, loadStep, recordLesson, submitAnswer } from "./api";
-import { type AskCard, type Card, cardsFor, progressOf, same, scheduleNote, verdict } from "./cards";
+import { type AskCard, type Card, cardsFor, progressOf, scheduleNote, verdict } from "./cards";
 import { CourseContent } from "./content";
+import { type Asking, AskingContext, questionElements } from "./elements";
 import { type KeyHandler, type Keys, KeysContext, type Question, QuestionContext } from "./runtime";
-import { choiceForKey, dueIn, JUDGMENTS, judgmentForKey, modifierLabel } from "./text";
+import { choiceForKey, dueIn, modifierLabel } from "./text";
 import type { Step, TopicCard } from "./types";
 
 function typing(target: EventTarget | null): boolean {
@@ -28,10 +29,10 @@ export interface SessionProps {
   onLogged: () => Promise<void>;
 }
 
-/** What a reply adds to the text on the card: a reveal, a choice, or a result. */
+/** What a reply adds to the text on the card: a reveal, an option, or a component's result. */
 interface Send {
   revealed?: boolean;
-  choice?: string;
+  choice?: number;
   score?: number;
   response?: string;
 }
@@ -131,7 +132,7 @@ export function Session({ topics, onLogged }: SessionProps) {
       const { cards, at, busy } = live.current;
       const card = cards[at];
       if (busy || !card || card.id !== id || card.kind !== "ask" || card.phase === "result") return;
-      if (extra.choice) patch(id, { picked: extra.choice });
+      if (extra.choice != null) patch(id, { picked: extra.choice });
       setBusy(true);
       setError(null);
       try {
@@ -154,8 +155,6 @@ export function Session({ topics, onLogged }: SessionProps) {
           );
         } else if (extra.revealed) {
           patch(id, { outcome, phase: "revealed" });
-        } else if (card.step.check.kind === "self") {
-          patch(id, { outcome, phase: "rate" });
         }
       } catch (reason) {
         patch(id, { picked: null });
@@ -192,14 +191,6 @@ export function Session({ topics, onLogged }: SessionProps) {
         if (event.key.toLowerCase() === "l" && card.kind === "ask" && card.step.hasLesson) {
           event.preventDefault();
           patch(card.id, { lessonOpen: !card.lessonOpen });
-        } else if (
-          event.key === "Enter" &&
-          card.kind === "ask" &&
-          card.step.check.kind === "self" &&
-          card.phase !== "rate"
-        ) {
-          event.preventDefault();
-          void send(card.id, {});
         }
         return;
       }
@@ -213,15 +204,8 @@ export function Session({ topics, onLogged }: SessionProps) {
         return;
       }
       if (card.kind !== "ask" || card.phase === "result") return;
-      if (card.phase === "rate") {
-        const score = judgmentForKey(event.key);
-        if (score == null) return;
-        event.preventDefault();
-        void send(card.id, { score });
-        return;
-      }
       if (card.step.check.kind === "choice") {
-        const choice = choiceForKey(event.key, card.step.check.choices);
+        const choice = choiceForKey(event.key, card.step.check.options);
         if (choice == null) return;
         event.preventDefault();
         void send(card.id, { choice });
@@ -361,12 +345,11 @@ function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps
   const check = step.check;
   const mod = useMemo(modifierLabel, []);
   const teach = step.kind === "teach";
-  const answer =
-    check.kind === "exact" ? (card.outcome?.criterion?.split("\n")[0] ?? null) : (card.outcome?.criterion ?? null);
+  const answer = card.outcome?.answer ?? null;
   const asking = phase === "ask" || phase === "revealed";
 
-  // A custom check is a component in the prompt. Its answer counts while this card is
-  // the question being asked, and once.
+  // A component of the course's own answers the question while this card is the
+  // question being asked, and once.
   const question = useMemo<Question>(
     () => ({
       answered: check.kind !== "custom" || phase === "result",
@@ -375,14 +358,20 @@ function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps
     [card.id, check.kind, onSend, phase],
   );
 
-  const area = useRef<HTMLTextAreaElement>(null);
-  // A writing area grows with its text instead of scrolling inside a small box.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the height is measured again whenever the text changes
-  useEffect(() => {
-    if (!area.current) return;
-    area.current.style.height = "auto";
-    area.current.style.height = `${area.current.scrollHeight}px`;
-  }, [card.text]);
+  // What the question's elements, `<Choice>` and `<Input>`, draw from and answer through.
+  const elements = useMemo<Asking>(
+    () => ({
+      open: asking,
+      settled: phase === "result",
+      busy,
+      picked: card.picked,
+      text: card.text,
+      setText: (text) => onPatch(card.id, { text }),
+      pick: (choice) => onSend(card.id, { choice }),
+      submit: () => onSend(card.id, {}),
+    }),
+    [asking, busy, card.id, card.picked, card.text, onPatch, onSend, phase],
+  );
 
   const mark = phase === "result" && card.outcome ? verdict(card.outcome) : null;
   const note = phase === "result" ? scheduleNote(card, topics) : "";
@@ -423,81 +412,12 @@ function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps
       ) : null}
 
       <QuestionContext.Provider value={question}>
-        <div className="prompt">
-          <CourseContent path={step.promptPath} />
-        </div>
+        <AskingContext.Provider value={elements}>
+          <div className="prompt">
+            <CourseContent path={step.promptPath} components={questionElements} />
+          </div>
+        </AskingContext.Provider>
       </QuestionContext.Provider>
-
-      {check.kind === "exact" && phase !== "result" ? (
-        <input
-          className="line field"
-          aria-label="Answer"
-          value={card.text}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          onChange={(event) => onPatch(card.id, { text: event.target.value })}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              onSend(card.id, {});
-            }
-          }}
-        />
-      ) : null}
-
-      {check.kind === "self" && phase !== "result" ? (
-        <textarea
-          ref={area}
-          className="writing field"
-          aria-label="Answer"
-          rows={1}
-          value={card.text}
-          disabled={phase === "rate"}
-          onChange={(event) => onPatch(card.id, { text: event.target.value })}
-        />
-      ) : null}
-
-      {check.kind === "choice" ? (
-        <div className={phase === "result" ? "choices settled" : "choices"} role="group" aria-label="Choices">
-          {check.choices.map((option, n) => {
-            const right = answer != null && same(option, answer);
-            const picked = card.picked != null && same(option, card.picked);
-            const settled = phase === "result";
-            const classes = [picked && "picked", right && "right", settled && picked && !right && "wrong"]
-              .filter(Boolean)
-              .join(" ");
-            return (
-              <button
-                key={option}
-                type="button"
-                className={classes}
-                aria-keyshortcuts={n < 9 ? String(n + 1) : undefined}
-                disabled={busy || settled}
-                onClick={() => onSend(card.id, { choice: option })}
-              >
-                {settled ? (
-                  <span className="mark" aria-hidden="true">
-                    {right ? "✓" : picked ? "✗" : ""}
-                  </span>
-                ) : n < 9 ? (
-                  <Key>{String(n + 1)}</Key>
-                ) : null}
-                <span>{option}</span>
-                {settled && picked ? <span className="label">your pick</span> : null}
-                {!settled && right ? <span className="label">answer</span> : null}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {phase === "result" && check.kind !== "choice" && card.text ? (
-        <div className="keyed">
-          <span className="label">You wrote</span>
-          <p className="echo">{card.text}</p>
-        </div>
-      ) : null}
 
       {mark ? (
         <p className={`verdict ${mark.tone} rise`} aria-live="polite">
@@ -505,63 +425,32 @@ function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps
         </p>
       ) : null}
 
-      {phase === "rate" ? (
-        <>
-          <Labelled label="Criterion" text={card.outcome?.criterion} />
-          <p className="quiet ask-rate">How much of the criterion does your answer meet?</p>
-          <div className="actions rate">
-            {JUDGMENTS.map(({ score, label }, index) => (
-              <button
-                key={label}
-                type="button"
-                aria-keyshortcuts={String(index + 1)}
-                disabled={busy}
-                onClick={() => onSend(card.id, { score })}
-              >
-                <Key>{String(index + 1)}</Key> {label}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : null}
-
-      {phase === "revealed" && check.kind !== "choice" ? (
-        <Labelled label={check.kind === "self" ? "Criterion" : "Answer"} text={answer} />
-      ) : null}
-      {phase === "result" && check.kind === "self" ? (
-        <Labelled label="Criterion" text={card.outcome?.criterion} />
-      ) : null}
-      {phase === "result" && check.kind === "exact" && mark?.tone !== "met" ? (
+      {phase === "revealed" && check.kind === "input" ? <Labelled label="Answer" text={answer} /> : null}
+      {phase === "result" && check.kind === "input" && mark?.tone !== "met" ? (
         <Labelled label="Answer" text={answer} />
       ) : null}
 
-      {asking && (check.kind === "exact" || check.kind === "self") ? (
+      {asking && check.kind !== "custom" ? (
         <div className="actions">
-          <button
-            type="button"
-            className="primary"
-            aria-keyshortcuts={check.kind === "self" ? "Meta+Enter Control+Enter" : "Enter"}
-            disabled={busy}
-            onClick={() => onSend(card.id, {})}
-          >
-            {check.kind === "self" ? "Compare " : "Check "}
-            {check.kind === "self" ? <Key>{mod}</Key> : null}
-            <Key>↵</Key>
-          </button>
+          {check.kind === "input" ? (
+            <button
+              type="button"
+              className="primary"
+              aria-keyshortcuts="Enter"
+              disabled={busy}
+              onClick={() => onSend(card.id, {})}
+            >
+              Check <Key>↵</Key>
+            </button>
+          ) : null}
           {phase === "ask" ? (
             <button type="button" className="text" disabled={busy} onClick={() => onSend(card.id, { revealed: true })}>
-              {check.kind === "self" ? "Show criterion" : "Show answer"}
+              Show answer
             </button>
           ) : null}
         </div>
       ) : null}
-      {phase === "ask" && check.kind === "choice" ? (
-        <div className="actions">
-          <button type="button" className="text" disabled={busy} onClick={() => onSend(card.id, { revealed: true })}>
-            Show answer
-          </button>
-        </div>
-      ) : null}
+      {phase === "revealed" && check.kind === "choice" ? <Labelled label="Answer" text={answer} /> : null}
 
       {note ? <p className="quiet schedule">{note}</p> : null}
       {phase === "result" ? <NextButton label="Next" busy={busy} onClick={onForward} /> : null}

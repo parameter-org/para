@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { choiceForKey, dueIn, judgmentForKey } from "./text";
+import { choiceForKey, dueIn } from "./text";
 
 test("a wait is said roughly", () => {
   expect(dueIn(0.01)).toBe("within the hour");
@@ -10,19 +10,11 @@ test("a wait is said roughly", () => {
   expect(dueIn(90)).toBe("in about 3 months");
 });
 
-test("a digit from one to three is a judgment of one's own answer", () => {
-  expect(judgmentForKey("1")).toBe(0);
-  expect(judgmentForKey("2")).toBe(0.5);
-  expect(judgmentForKey("3")).toBe(1);
-  expect(judgmentForKey("4")).toBeNull();
-  expect(judgmentForKey("a")).toBeNull();
-});
-
-test("a digit picks a choice by its place, and a letter by its text", () => {
-  expect(choiceForKey("2", ["F", "G", "B"])).toBe("G");
-  expect(choiceForKey("g", ["F", "G", "B"])).toBe("G");
+test("a digit picks an option by its place, and a letter by its text", () => {
+  expect(choiceForKey("2", ["F", "G", "B"])).toBe(1);
+  expect(choiceForKey("g", ["F", "G", "B"])).toBe(1);
   expect(choiceForKey("4", ["F", "G", "B"])).toBeNull();
-  // The printed number wins over a choice whose text is that digit.
-  expect(choiceForKey("1", ["2", "1"])).toBe("2");
+  // The printed number wins over an option whose text is that digit.
+  expect(choiceForKey("1", ["2", "1"])).toBe(0);
   expect(choiceForKey("Enter", ["F", "G"])).toBeNull();
 });

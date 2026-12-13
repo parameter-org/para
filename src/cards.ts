@@ -4,7 +4,7 @@
 import { dueIn } from "./text";
 import type { Outcome, Step, TopicCard } from "./types";
 
-type Phase = "ask" | "rate" | "revealed" | "result";
+type Phase = "ask" | "revealed" | "result";
 
 interface LessonCard {
   id: string;
@@ -18,7 +18,8 @@ export interface AskCard {
   step: Step;
   phase: Phase;
   text: string;
-  picked: string | null;
+  /** The place of the option picked, from 0. */
+  picked: number | null;
   outcome: Outcome | null;
   /** The lesson is open above the question. */
   lessonOpen: boolean;
@@ -57,11 +58,6 @@ export function cardsFor(next: Step | null): Card[] {
     askedAt: null,
   };
   return next.showLesson && next.hasLesson ? [{ id: uid(), kind: "lesson", step: next }, ask] : [ask];
-}
-
-export function same(left: string, right: string): boolean {
-  const fold = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
-  return fold(left) === fold(right);
 }
 
 /** What to say about a graded answer. A score between 0 and 1 is shown as a percentage. */

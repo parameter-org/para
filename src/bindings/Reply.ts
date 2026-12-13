@@ -2,17 +2,16 @@
 
 export type Reply = { questionId: string, revealed: boolean, 
 /**
- * What the learner typed: an `exact` answer, or a `self` answer.
+ * What the learner typed into an `<Input>`.
  */
 text: string | null, 
 /**
- * The choice they picked.
+ * The option they picked, by its place, from 0.
  */
-choice: string | null, 
+choice: number | null, 
 /**
- * From 0 to 1: the learner's judgment of a `self` answer, or what a
- * component reported. The check works out an `exact` or `choice` score
- * itself.
+ * From 0 to 1: what a component reported. The check works out a choice's
+ * or a typed answer's score itself.
  */
 score: number | null, 
 /**

@@ -11,7 +11,7 @@ const step: Step = {
   lessonPath: "src/fifth/topic.mdx",
   questionId: "fifth/01",
   promptPath: "src/fifth/01/question.mdx",
-  check: { kind: "exact" },
+  check: { kind: "input" },
   successes: 1,
   answers: 1,
   passes: 3,
@@ -25,7 +25,7 @@ const topics: TopicCard[] = [
 function answered(over: Partial<Step>, outcome: Partial<Outcome>): AskCard {
   const [card] = cardsFor({ ...step, showLesson: false, ...over });
   if (card.kind !== "ask") throw new Error("expected a question");
-  const full: Outcome = { logged: true, score: 1, passed: true, correct: true, criterion: null, ...outcome };
+  const full: Outcome = { logged: true, score: 1, passed: true, correct: true, answer: null, ...outcome };
   return { ...card, phase: "result", outcome: full, settled: true };
 }
 
@@ -37,7 +37,7 @@ test("a new topic gets its lesson before its question", () => {
 });
 
 test("a verdict is right or wrong when the app can tell, and the score when it cannot", () => {
-  const outcome: Outcome = { logged: true, score: 1, passed: true, correct: true, criterion: null };
+  const outcome: Outcome = { logged: true, score: 1, passed: true, correct: true, answer: null };
   expect(verdict(outcome).word).toBe("Correct");
   expect(verdict({ ...outcome, score: 0, passed: false, correct: false }).word).toBe("Missed");
   expect(verdict({ ...outcome, score: 1, passed: true, correct: null }).word).toBe("Got it");

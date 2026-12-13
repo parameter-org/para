@@ -40,13 +40,22 @@ class Boundary extends React.Component<{ path: string; children: React.ReactNode
   }
 }
 
-/** One lesson or prompt of the open course. `path` is the course path of its file. */
-export const CourseContent = React.memo(function CourseContent({ path }: { path: string }) {
+/**
+ * One lesson or prompt of the open course. `path` is the course path of its file, and
+ * `components` what it is given: a question's elements, for a prompt, and nothing for a lesson.
+ */
+export const CourseContent = React.memo(function CourseContent({
+  path,
+  components,
+}: {
+  path: string;
+  components?: Record<string, unknown>;
+}) {
   const Body = bodyAt(path);
   return (
     <Boundary key={path} path={path}>
       <React.Suspense fallback={null}>
-        <Body />
+        <Body components={components} />
       </React.Suspense>
     </Boundary>
   );

@@ -37,24 +37,23 @@ Neither crate chooses where the log is or what the target is. Both are arguments
 - the topic, its title, and whether it has a lesson and whether to show it first
 - the course paths of the lesson's file and the prompt's file. The page loads both by path, so no source is sent.
 - the question path
-- the check: `exact`, `choice` with its choice strings, `self`, or `custom`. The answer key for `exact` and `choice` stays in the process until a reveal or a graded answer.
+- how the question is answered: `choice`, with each option's text for picking one by its key, `input`, or `custom`. The prompt draws the question itself: the page gives a prompt the player's elements, `Choice`, `Option`, and `Input`, from `src/elements.tsx`, as MDX components, and they draw where the course wrote them. The answer key stays in the process until a reveal or a graded answer.
 - the successes so far, the answers so far, and how many successes a topic needs
 
 ## Grading
 
 `submit_answer` takes a reply for the question the scheduler just returned. A reply for any other question is an error. The reply carries the question path, whether this is a reveal, optional text, an optional choice, an optional score and response, and how many seconds have passed since the question became the current card.
 
-A reveal appends nothing. Its outcome says nothing was logged and returns the answer or the criterion. The page does not offer a reveal on a `custom` question, where the component holds its own answer.
+A reveal appends nothing. Its outcome says nothing was logged and returns the right answer. The page does not offer a reveal on a `custom` question, where the component holds its own answer.
 
 Otherwise the question's own check grades the reply, with `Check::grade` from `parameter-course`, against the question's pass mark. What each kind of check gives is the course format's: [Results and grading](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/course.md#6-results-and-grading). What is the app's own is how a reply arrives:
 
-- `exact` and `choice` replies carry the text or the choice. A score sent with them is ignored.
-- `self` is two replies. The first carries the learner's text and no score, appends nothing, and returns the criterion so the learner can see it. The second carries the learner's judgment as a score: 0 for missed it, 0.5 for partly, 1 for got it.
+- `input` and `choice` replies carry the text, or the place of the option picked, from 0. A score sent with them is ignored. The process grades from the file, never from the `correct` or `answer` the page could read.
 - `custom` replies carry the score and response the component submitted. The page sends only the first report from the question on screen.
 
 The page never asks the learner how hard an answer felt, so it writes no `effort`.
 
-A graded reply adds one answer to the log, as [the log's specification](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md) describes: to this session's own file, flushed to disk. Leaving a lesson card adds a lesson, with how long it was on screen, through `record_lesson`. Each line carries the course's version and a hash of the file that was shown, both found once when the course is opened, so the line names exactly what the learner saw. The version of a course that ships with the app is the Parameter commit it was copied from, which `npm run sync` writes in `examples/VERSION`; of any other course, the commit its checkout is at. The session adds it to the replay it holds. Before each step and snapshot, the session catches up on answers other players added, reading only what is new, and replays only when this course's answers changed. The outcome sent back to the page says whether a line was written, the score and whether it passed, whether an `exact` or `choice` answer was correct, and the criterion text when there is one.
+A graded reply adds one answer to the log, as [the log's specification](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/spec/log.md) describes: to this session's own file, flushed to disk. Leaving a lesson card adds a lesson, with how long it was on screen, through `record_lesson`. Each line carries the course's version and a hash of the file that was shown, both found once when the course is opened, so the line names exactly what the learner saw. The version of a course that ships with the app is the Parameter commit it was copied from, which `npm run sync` writes in `examples/VERSION`; of any other course, the commit its checkout is at. The session adds it to the replay it holds. Before each step and snapshot, the session catches up on answers other players added, reading only what is new, and replays only when this course's answers changed. The outcome sent back to the page says whether a line was written, the score and whether it passed, whether a typed answer or a choice was correct, and the right answer, which the page shows beside a wrong one.
 
 ## The commands
 

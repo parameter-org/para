@@ -10,6 +10,7 @@ score: number | null,
  */
 passed: boolean | null, correct: boolean | null, 
 /**
- * The accepted answer or the criterion, as plain text.
+ * The right answer, as plain text: the correct option, or the first
+ * accepted answer.
  */
-criterion: string | null, };
+answer: string | null, };

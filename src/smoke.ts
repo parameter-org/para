@@ -132,6 +132,10 @@ export async function smoke(): Promise<void> {
     }
     const verdict = await until(() => current(".verdict"), "the verdict");
     lines.push(`verdict: ${verdict.textContent}`);
+    // A wrong answer is followed by the right one.
+    const shownAnswer = field ? current(".keyed .answer") : current(".choices.settled button.right");
+    if (!shownAnswer) throw new Error("the right answer is not shown after a wrong one");
+    lines.push(`then the answer: ${shownAnswer.textContent?.replace(/\s+/g, " ").trim()}`);
     const note = await until(() => current(".schedule"), "the schedule note");
     lines.push(`note: ${note.textContent}`);
     // Enter moves on to the next card.
@@ -143,6 +147,7 @@ export async function smoke(): Promise<void> {
     // Answer until a question with a component comes up, and answer it through the
     // component: its result goes through submit({ score, response }) to the log.
     let viaComponent = false;
+    let viaChoice = false;
     let previous: Element | null = prompt.closest(".card");
     for (let turn = 0; turn < 6 && !viaComponent; turn++) {
       // The question that is current now, and not the one just answered.
@@ -164,6 +169,9 @@ export async function smoke(): Promise<void> {
         lines.push(`answered through a component: ${picker.textContent?.trim()}`);
       } else if (option) {
         option.click();
+        viaChoice = true;
+        const options = current(".choices")?.querySelectorAll("button").length ?? 0;
+        lines.push(`answered a choice of ${options} options: picked ${option.textContent?.replace(/^\d/, "").trim()}`);
       } else if (typed instanceof HTMLInputElement) {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(typed, "880");
         typed.dispatchEvent(new Event("input", { bubbles: true }));
@@ -177,11 +185,14 @@ export async function smoke(): Promise<void> {
       }
       const said = await until(() => current(".verdict"), "a verdict");
       if (viaComponent) lines.push(`verdict: ${said.textContent}`);
+      if (option && !current(".choices.settled button.right"))
+        throw new Error("a choice does not mark its right option");
       const count = document.querySelectorAll(".card").length;
       press("Enter");
       await until(() => document.querySelectorAll(".card").length > count, "the card after it");
     }
     if (!viaComponent) throw new Error("no question with a component came up");
+    if (!viaChoice) throw new Error("no question with a choice came up");
     // A component's stylesheet is on the page once the component is loaded.
     await import(/* @vite-ignore */ courseUrl("src/components/NameIt.tsx"));
     const sheet = document.querySelector<HTMLStyleElement>('style[data-course="src/components/NameIt.css"]');
