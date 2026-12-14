@@ -633,6 +633,52 @@ button.primary kbd {
 :is(.paper, div.prompt) del {
   color: var(--muted);
 }
+:is(.paper, div.prompt) blockquote {
+  margin: 0.9rem 0;
+  padding-left: 1rem;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+/* GitHub's alerts: a note, a tip, something important, a warning, a caution. */
+:is(.paper, div.prompt) .markdown-alert {
+  margin: 0.9rem 0;
+  padding: 0.6rem 0.9rem;
+  border-left: 3px solid var(--faint);
+  border-radius: 0 var(--parameter-radius) var(--parameter-radius) 0;
+  background: var(--wash);
+}
+:is(.paper, div.prompt) .markdown-alert > :last-child {
+  margin-bottom: 0;
+}
+:is(.paper, div.prompt) .markdown-alert-title {
+  margin: 0 0 0.25rem;
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+:is(.paper, div.prompt) :is(.markdown-alert-warning, .markdown-alert-caution) {
+  border-left-width: 5px;
+  border-left-color: var(--ink);
+}
+:is(.paper, div.prompt) :is(.markdown-alert-warning, .markdown-alert-caution) .markdown-alert-title {
+  color: var(--ink);
+}
+:is(.paper, div.prompt) dl {
+  margin: 0.9rem 0;
+}
+:is(.paper, div.prompt) dt {
+  font-weight: 600;
+}
+:is(.paper, div.prompt) dd {
+  margin: 0.1rem 0 0.6rem 1.3rem;
+}
+:is(.paper, div.prompt) :is(sub, sup) {
+  font-size: 0.75em;
+  line-height: 0;
+}
 :is(.paper, div.prompt) li:has(> input[type="checkbox"]) {
   list-style: none;
   margin-left: -1.3rem;
