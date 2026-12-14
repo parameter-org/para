@@ -53,7 +53,7 @@ fn write_course(root: &Path, topics: usize) {
     fs::create_dir_all(root).unwrap();
     fs::write(
         root.join("parameter.toml"),
-        "module = \"example.com/bench\"\ntitle = \"Bench\"\nparameter = \"0.1\"\n",
+        "source = \"example.com/bench\"\ntitle = \"Bench\"\nparameter = \"0.1\"\n",
     )
     .unwrap();
     for index in 0..topics {

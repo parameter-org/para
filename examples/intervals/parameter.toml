@@ -1,4 +1,4 @@
-module = "github.com/parameter-org/parameter/examples/intervals"
+source = "github.com/parameter-org/parameter/examples/intervals"
 title = "Intervals"
 description = "Hearing and naming the octave and the perfect fifth."
 parameter = "0.1"

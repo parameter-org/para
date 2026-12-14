@@ -1,4 +1,4 @@
-module = "github.com/parameter-org/parameter/examples/equations"
+source = "github.com/parameter-org/parameter/examples/equations"
 title = "Linear equations"
 description = "Solving for x, from adding integers to an unknown on both sides."
 parameter = "0.1"

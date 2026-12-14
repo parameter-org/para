@@ -209,7 +209,7 @@ impl Session {
         let lesson = self.writer.lesson(Lesson {
             id: String::new(),
             at: now,
-            course: self.course.manifest.module.clone(),
+            course: self.course.manifest.source.clone(),
             version: self.version.clone(),
             hash: self.hashes.get(&path).cloned(),
             topic: topic.to_string(),
@@ -247,7 +247,7 @@ impl Session {
     /// the topic's first question. A line whose topic is gone stays in the
     /// file and takes no part in replay.
     fn joined_log(&self) -> Vec<Answer> {
-        parameter_log::join(&self.course, self.log.answers_to(&self.course.manifest.module))
+        parameter_log::join(&self.course, self.log.answers_to(&self.course.manifest.source))
     }
 
     #[cfg(test)]
@@ -343,7 +343,7 @@ impl Session {
         let answer = self.writer.answer(Answer {
             id: String::new(),
             at: now,
-            course: self.course.manifest.module.clone(),
+            course: self.course.manifest.source.clone(),
             version: self.version.clone(),
             hash: self.hashes.get(&question.file).cloned(),
             question: reply.question_id.clone(),
@@ -490,7 +490,7 @@ mod tests {
         fs::create_dir_all(root.join("src/components")).unwrap();
         fs::write(
             root.join("parameter.toml"),
-            "module = \"example.com/sums\"\ntitle = \"Sums\"\nparameter = \"0.1\"\n",
+            "source = \"example.com/sums\"\ntitle = \"Sums\"\nparameter = \"0.1\"\n",
         )
         .unwrap();
         fs::write(
