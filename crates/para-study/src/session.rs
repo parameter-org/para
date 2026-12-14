@@ -125,8 +125,6 @@ pub struct Session {
     course: Course,
     retention: f32,
     graph: Graph,
-    /// Where the course comes from, which is how the log names it.
-    source: String,
     /// The version of the course, which the log records.
     version: Option<String>,
     /// Each lesson's and question's file, by its course path, as the log
@@ -144,14 +142,13 @@ pub struct Session {
 }
 
 impl Session {
-    /// Study a course, identified in the log by `source`, at `version`, the
+    /// Study a course, identified in the log by its source, at `version`, the
     /// tag or commit the log records with each line, when the player knows
     /// it. `log` is the learner's log, read; `writer` adds this session's
     /// lines to it.
     /// `retention` is the learner's target, from 0.5 through 0.99.
     pub fn open(
         course: Course,
-        source: &str,
         version: Option<String>,
         log: Log,
         writer: Writer,
@@ -173,7 +170,6 @@ impl Session {
         let mut session = Self {
             course,
             retention,
-            source: source.to_string(),
             version,
             hashes,
             log,
@@ -213,7 +209,7 @@ impl Session {
         let lesson = self.writer.lesson(Lesson {
             id: String::new(),
             at: now,
-            course: self.source.clone(),
+            course: self.course.manifest.source.clone(),
             version: self.version.clone(),
             hash: self.hashes.get(&path).cloned(),
             topic: topic.to_string(),
@@ -251,7 +247,7 @@ impl Session {
     /// the topic's first question. A line whose topic is gone stays in the
     /// file and takes no part in replay.
     fn joined_log(&self) -> Vec<Answer> {
-        parameter_log::join(&self.course, self.log.answers_to(&self.source))
+        parameter_log::join(&self.course, self.log.answers_to(&self.course.manifest.source))
     }
 
     #[cfg(test)]
@@ -347,7 +343,7 @@ impl Session {
         let answer = self.writer.answer(Answer {
             id: String::new(),
             at: now,
-            course: self.source.clone(),
+            course: self.course.manifest.source.clone(),
             version: self.version.clone(),
             hash: self.hashes.get(&question.file).cloned(),
             question: reply.question_id.clone(),
@@ -448,7 +444,7 @@ mod tests {
             err(first.unwrap_or_else(|| "the course did not load".into()))
         })?;
         let dir = log_of(root);
-        Session::open(course, SOURCE, None, Log::open(&dir)?, Writer::new(&dir, "test"), 0.9)
+        Session::open(course, None, Log::open(&dir)?, Writer::new(&dir, "test"), 0.9)
     }
 
     fn snapshot(root: &Path, now: u64) -> Result<CourseSnapshot, Error> {
@@ -494,7 +490,7 @@ mod tests {
         fs::create_dir_all(root.join("src/components")).unwrap();
         fs::write(
             root.join("parameter.toml"),
-            "[course]\ntitle = \"Sums\"\nparameter = \"0.1\"\n",
+            "[course]\nsource = \"example.com/sums\"\ntitle = \"Sums\"\nparameter = \"0.1\"\n",
         )
         .unwrap();
         fs::write(

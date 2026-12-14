@@ -104,21 +104,6 @@ fn log_home(app: &AppHandle) -> Result<Home, String> {
     Home::find().map_err(|error| error.to_string())
 }
 
-/// Where the course in `root` comes from. A course that ships with the app
-/// comes from this repository, so its progress is the same in a release as
-/// in a development build, which reads it from the checkout.
-fn source_of(app: &AppHandle, root: &Path) -> String {
-    if let Ok(examples) = examples_dir(app).and_then(|dir| std::fs::canonicalize(dir).map_err(|e| e.to_string()))
-        && let Ok(inside) = root.strip_prefix(&examples)
-        && let Some(folder) = inside
-            .to_str()
-            .filter(|folder| !folder.is_empty() && !folder.contains('/'))
-    {
-        return format!("{EXAMPLES_SOURCE}/{folder}");
-    }
-    parameter_course::source(root)
-}
-
 /// The version of the course in `root` that the log records: for a course
 /// that ships with the app, the commit of Parameter it was copied from, which
 /// `npm run sync` writes in `examples/VERSION`; for any other, the commit its
@@ -133,9 +118,6 @@ fn version_of(app: &AppHandle, root: &Path) -> Option<String> {
     }
     parameter_course::revision(root)
 }
-
-/// The repository the example courses come from.
-const EXAMPLES_SOURCE: &str = "github.com/parameter-org/parameter/examples";
 
 /// The courses that ship with the app. A development build reads them from
 /// the source tree, so an edit shows without a rebuild.
@@ -202,8 +184,7 @@ fn open_root(app: &AppHandle, open: &State<Open>, root: &Path) -> Result<Vec<wir
             }
             let writer = Writer::new(&dir, "para");
             let version = version_of(app, &root);
-            let session = Session::open(course, &source_of(app, &root), version, log, writer, retention)
-                .map_err(|error| error.to_string())?;
+            let session = Session::open(course, version, log, writer, retention).map_err(|error| error.to_string())?;
             settings::remember_course(app, Some(&root))?;
             Some(OpenCourse {
                 session,

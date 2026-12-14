@@ -53,7 +53,7 @@ fn write_course(root: &Path, topics: usize) {
     fs::create_dir_all(root).unwrap();
     fs::write(
         root.join("parameter.toml"),
-        "[course]\ntitle = \"Bench\"\nparameter = \"0.1\"\n",
+        "[course]\nsource = \"example.com/bench\"\ntitle = \"Bench\"\nparameter = \"0.1\"\n",
     )
     .unwrap();
     for index in 0..topics {
@@ -143,7 +143,7 @@ fn main() {
             let course = Course::load(&root).0.unwrap();
             let read = parameter_log::Log::open(&log).unwrap();
             let writer = parameter_log::Writer::new(&log, "bench");
-            Session::open(course, SOURCE, None, read, writer, 0.9).unwrap()
+            Session::open(course, None, read, writer, 0.9).unwrap()
         });
         let (listed, _) = time(3, || session.course().mdx_sources().unwrap());
 
