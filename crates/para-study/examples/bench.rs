@@ -142,7 +142,7 @@ fn main() {
         let (opened, mut session) = time(3, || {
             let course = Course::load(&root).0.unwrap();
             let read = parameter_log::Log::open(&log).unwrap();
-            let writer = parameter_log::Writer::new(&log, "bench", "bench").unwrap();
+            let writer = parameter_log::Writer::new(&log, "bench");
             Session::open(course, SOURCE, None, read, writer, 0.9).unwrap()
         });
         let (listed, _) = time(3, || session.course().mdx_sources().unwrap());

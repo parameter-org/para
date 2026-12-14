@@ -448,14 +448,7 @@ mod tests {
             err(first.unwrap_or_else(|| "the course did not load".into()))
         })?;
         let dir = log_of(root);
-        Session::open(
-            course,
-            SOURCE,
-            None,
-            Log::open(&dir)?,
-            Writer::new(&dir, "0b6f6a42-8c1e-4d2a-9f3b-5e7d1c2a4b60", "test")?,
-            0.9,
-        )
+        Session::open(course, SOURCE, None, Log::open(&dir)?, Writer::new(&dir, "test"), 0.9)
     }
 
     fn snapshot(root: &Path, now: u64) -> Result<CourseSnapshot, Error> {

@@ -193,7 +193,6 @@ fn open_root(app: &AppHandle, open: &State<Open>, root: &Path) -> Result<Vec<wir
             // The study side takes the loaded course and the learner's log.
             let home = log_home(app)?;
             let dir = home.log_dir().map_err(|error| error.to_string())?;
-            let device = home.device().map_err(|error| error.to_string())?;
             let log = Log::open(&dir).map_err(|error| error.to_string())?;
             for problem in log.problems() {
                 eprintln!(
@@ -201,7 +200,7 @@ fn open_root(app: &AppHandle, open: &State<Open>, root: &Path) -> Result<Vec<wir
                     problem.file, problem.line, problem.message
                 );
             }
-            let writer = Writer::new(&dir, &device, "para").map_err(|error| error.to_string())?;
+            let writer = Writer::new(&dir, "para");
             let version = version_of(app, &root);
             let session = Session::open(course, &source_of(app, &root), version, log, writer, retention)
                 .map_err(|error| error.to_string())?;
