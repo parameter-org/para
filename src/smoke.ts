@@ -93,6 +93,11 @@ async function places(lines: string[]): Promise<void> {
   // Escape leaves the session for Home.
   key({ key: "Escape" });
   await until(() => document.querySelector(".home [data-start]"), "Home, after Escape");
+  // Home is on screen: Start is inside the window, not pushed out of it.
+  const start = document.querySelector(".home [data-start]")?.getBoundingClientRect();
+  if (!start || start.top < 0 || start.bottom > window.innerHeight || start.width === 0) {
+    throw new Error(`Start is not on screen: ${JSON.stringify(start)} in a window ${window.innerHeight} tall`);
+  }
   const next = document.querySelectorAll(".home .rows.numbered .row");
   const courses = document.querySelectorAll("details.course");
   lines.push(`home: ${next.length} up next, ${courses.length} ${courses.length === 1 ? "course" : "courses"}`);

@@ -1274,7 +1274,7 @@ button.star.on {
 
 /* Stats. */
 
-.bars {
+.chart {
   display: flex;
   align-items: flex-end;
   gap: 2px;
@@ -1282,7 +1282,7 @@ button.star.on {
   padding-top: 0.8rem;
 }
 
-.bar {
+.chart-bar {
   flex: 1;
   min-width: 2px;
   height: 100%;
@@ -1292,22 +1292,22 @@ button.star.on {
   position: relative;
 }
 
-.bar .right,
-.bar .due {
+.chart-bar .right,
+.chart-bar .due {
   background: var(--ink);
   border-radius: 2px 2px 0 0;
 }
 
-.bar .missed {
+.chart-bar .missed {
   background: var(--faint);
   opacity: 0.55;
 }
 
-.bars.forecast {
+.chart.forecast {
   gap: 6px;
 }
 
-.bar .count {
+.chart-bar .count {
   position: absolute;
   top: 0;
   left: 0;
@@ -1658,4 +1658,11 @@ input.palette-field {
 .palette-list .quiet {
   padding: 0.6rem 0.8rem;
   margin: 0;
+}
+
+.banner.crash pre {
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+  max-height: 50vh;
+  overflow: auto;
 }

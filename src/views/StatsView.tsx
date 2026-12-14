@@ -90,14 +90,14 @@ export function StatsView() {
               <span className="key right" /> right <span className="key missed" /> missed
             </span>
           </header>
-          <div className="bars" role="img" aria-label={`Answers each day over ${range} days`}>
+          <div className="chart" role="img" aria-label={`Answers each day over ${range} days`}>
             {days.map((day, index) => {
               const back = days.length - 1 - index;
               return (
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: the days are a fixed row, told apart by position
                   key={index}
-                  className="bar"
+                  className="chart-bar"
                   title={`${dayLabel(back)}: ${day.answers} answers, ${day.passed} right, ${minutes(day.seconds)}`}
                 >
                   <span className="missed" style={{ height: `${((day.answers - day.passed) / most) * 100}%` }} />
@@ -117,12 +117,12 @@ export function StatsView() {
             <h2>Reviews coming due</h2>
             <span className="label">next 14 days</span>
           </header>
-          <div className="bars forecast" role="img" aria-label="Reviews coming due each of the next 14 days">
+          <div className="chart forecast" role="img" aria-label="Reviews coming due each of the next 14 days">
             {stats.forecast.map((count, index) => (
               <div
                 // biome-ignore lint/suspicious/noArrayIndexKey: the days are a fixed row, told apart by position
                 key={index}
-                className="bar"
+                className="chart-bar"
                 title={`${index === 0 ? "today" : `in ${index} days`}: ${count}`}
               >
                 <span className="due" style={{ height: `${(count / forecastMost) * 100}%` }} />
