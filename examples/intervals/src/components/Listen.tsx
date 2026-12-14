@@ -44,9 +44,9 @@ export default function Listen({
   }
 
   useKeys((event) => {
-    if (!space || event.key !== " ") return false;
+    if (!space || event.key !== " ") return;
     void play();
-    return true;
+    event.preventDefault();
   });
 
   return (

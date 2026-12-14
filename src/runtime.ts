@@ -26,9 +26,8 @@ export function useQuestion(): Question {
   return useContext(QuestionContext);
 }
 
-/** Gets a key press. Returning true takes the key, and the app does nothing with it. */
-// biome-ignore lint/suspicious/noConfusingVoidType: a handler that returns nothing leaves the key to the app
-export type KeyHandler = (event: KeyboardEvent) => boolean | void;
+/** Gets a key press. `event.preventDefault()` takes the key, and the app does nothing with it. */
+export type KeyHandler = (event: KeyboardEvent) => void;
 
 export interface Keys {
   /** Listen while the card this component is on is the current one. Returns how to stop. */

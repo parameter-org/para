@@ -9,9 +9,9 @@ export default function Pick({ options, correct }: { options: string[]; correct:
 
   useKeys((event) => {
     const option = options[Number(event.key) - 1];
-    if (answered || !option) return false;
+    if (answered || !option) return;
     pick(option);
-    return true;
+    event.preventDefault();
   });
 
   return (

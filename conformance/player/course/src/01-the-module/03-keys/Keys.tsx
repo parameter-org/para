@@ -9,9 +9,9 @@ export default function Keys() {
   const [pressed, setPressed] = useState(false);
   useKeys((event) => {
     if (event.target instanceof HTMLInputElement) setFromField(true);
-    if (event.key.toLowerCase() !== "k") return false;
+    if (event.key.toLowerCase() !== "k") return;
     setPressed(true);
-    return true;
+    event.preventDefault();
   });
   const typedOk: [string, boolean | undefined] = [
     "a key typed into a text field does not reach the component",

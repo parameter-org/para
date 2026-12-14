@@ -453,7 +453,7 @@ mod tests {
             SOURCE,
             None,
             Log::open(&dir)?,
-            Writer::new(&dir, "test", "test")?,
+            Writer::new(&dir, "0b6f6a42-8c1e-4d2a-9f3b-5e7d1c2a4b60", "test")?,
             0.9,
         )
     }
@@ -533,7 +533,7 @@ mod tests {
             root,
             "late/02-tap",
             "",
-            "import Tap from \"@course/components/Tap.tsx\"\n\n<Tap />",
+            "import Tap from \"@/components/Tap.tsx\"\n\n<Tap />",
         );
     }
 

@@ -78,7 +78,7 @@ The page is a column of cards in `src/Session.tsx`. The keys it keeps for itself
 
 A link never moves the window away from the app. `src/links.ts` catches every click on one, whether Markdown or a component drew it, and opens a web address in the browser.
 
-A component in a lesson or a question is part of the page. It gets the pointer and the trackpad on its own elements with nothing in between. For the keyboard it calls `useKeys`, and gets each key press before the app's shortcuts while its card is the current one. A key with Cmd or Ctrl held, and typing in a text field, are never passed on.
+A component in a lesson or a question is part of the page. It gets the pointer and the trackpad on its own elements with nothing in between. For the keyboard it calls `useKeys`, and gets each key press before the app's shortcuts while its card is the current one, and takes one with `event.preventDefault()`. A key with Cmd or Ctrl held, and typing in a text field, are never passed on.
 
 ## How long things take
 

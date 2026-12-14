@@ -10,9 +10,9 @@ export default function NameIt({ notes, options, correct }: { notes: number[]; o
 
   useKeys((event) => {
     const option = options[Number(event.key) - 1];
-    if (answered || !option) return false;
+    if (answered || !option) return;
     pick(option);
-    return true;
+    event.preventDefault();
   });
 
   return (

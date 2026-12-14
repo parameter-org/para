@@ -3994,7 +3994,7 @@ dependencies = [
 [[package]]
 name = "parameter-compiler"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#25e11806ac62074f91e1eaed6c23a6a46836b735"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2053561a0cbdd1d77e967cdbdcf6561db3a12521"
 dependencies = [
  "lightningcss",
  "oxc",
@@ -4007,7 +4007,7 @@ dependencies = [
 [[package]]
 name = "parameter-course"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#25e11806ac62074f91e1eaed6c23a6a46836b735"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2053561a0cbdd1d77e967cdbdcf6561db3a12521"
 dependencies = [
  "caseless",
  "gix",
@@ -4025,7 +4025,7 @@ dependencies = [
 [[package]]
 name = "parameter-log"
 version = "0.1.0"
-source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#25e11806ac62074f91e1eaed6c23a6a46836b735"
+source = "git+https://github.com/parameter-org/parameter?tag=v0.1.0#2053561a0cbdd1d77e967cdbdcf6561db3a12521"
 dependencies = [
  "dirs",
  "parameter-course",

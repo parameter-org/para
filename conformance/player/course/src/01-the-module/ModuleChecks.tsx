@@ -3,7 +3,7 @@ import { Checks } from "../shared/Checks.tsx";
 
 export default function ModuleChecks() {
   const question = useQuestion();
-  useKeys(() => false);
+  useKeys(() => {});
   let answerIsQuiet = true;
   try {
     // In a lesson, answer does nothing.

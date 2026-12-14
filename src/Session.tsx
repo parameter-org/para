@@ -180,10 +180,11 @@ export function Session({ topics, onLogged }: SessionProps) {
       const withMod = event.metaKey || event.ctrlKey;
 
       // A component on the current card gets the key first, unless someone is typing.
-      if (!inField && !withMod) {
+      // It takes the key the way any page does, with `preventDefault()`.
+      if (!inField && !withMod && !event.defaultPrevented) {
         for (const handler of handlers.current.get(card.id) ?? []) {
-          if (handler(event) === true) {
-            event.preventDefault();
+          handler(event);
+          if (event.defaultPrevented) {
             event.stopPropagation();
             return;
           }

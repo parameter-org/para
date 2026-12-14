@@ -71,7 +71,10 @@ async function until<T>(read: () => T | null | undefined | false, label: string)
 }
 
 const current = (selector: string) => document.querySelector<HTMLElement>(`.card:not([inert]) ${selector}`);
-const press = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+// Cancelable, as a real key press is, so that a handler can take it. Returns false when
+// one did, with `preventDefault()`.
+const press = (key: string) =>
+  window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 
 export async function smoke(): Promise<void> {
   if (!(await smokeEnabled())) return;
@@ -164,9 +167,12 @@ export async function smoke(): Promise<void> {
       const option = current(".choices .option");
       const typed = current("input.field");
       if (picker) {
-        picker.click();
+        // The component's useKeys handler takes the digit with preventDefault().
+        // The buttons are drawn a moment before the component's effect subscribes, so
+        // press until a key is taken, as a person would.
+        await until(() => (press("1") ? null : true), "the component's key handler to take the key 1");
         viaComponent = true;
-        lines.push(`answered through a component: ${picker.textContent?.trim()}`);
+        lines.push(`answered through a component's key: ${picker.textContent?.trim()}`);
       } else if (option) {
         // A control inside an option works without picking it.
         const inner = option.querySelector<HTMLButtonElement>(".body button");
