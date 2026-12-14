@@ -84,70 +84,61 @@ async function startSession(): Promise<void> {
   if (start instanceof HTMLButtonElement) start.click();
 }
 
-/** Go to a place on the rail and wait until `ready` finds what it shows. */
-async function visit<T>(place: string, ready: () => T | null | undefined | false): Promise<T> {
-  const button = document.querySelector<HTMLButtonElement>(`.rail [data-place="${place}"]`);
-  if (!button) throw new Error(`the rail has no ${place}`);
-  button.click();
-  return until(ready, `the ${place} view`);
-}
+/** Press a key the way a person does: cancelable, so a handler can take it. */
+const key = (init: KeyboardEventInit) =>
+  window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
 
-/** Each place beside the session shows what it is for, and a plan can be chosen and left. */
+/** Home and what opens from it: a course's topics, practice of one topic, the plan, the stats, and the palette. */
 async function places(lines: string[]): Promise<void> {
-  const rows = await visit("queue", () => {
-    const found = document.querySelectorAll(".view .rows .row");
-    return found.length ? found : null;
-  });
-  lines.push(`queue: ${rows.length} rows, first ${rows[0].querySelector(".badge")?.textContent}`);
-  const topics = await visit("topics", () => {
-    const found = document.querySelectorAll(".topic-row");
-    return found.length ? found : null;
-  });
-  lines.push(`topics: ${topics.length} rows`);
-  // Practising one topic is a plan: the session then says so.
-  const practise = [...document.querySelectorAll<HTMLButtonElement>(".topic-row button")].find(
-    (button) => button.textContent === "Practise",
-  );
-  if (!practise) throw new Error("no topic offers practice");
-  practise.click();
-  const strip = await until(
+  // Escape leaves the session for Home.
+  key({ key: "Escape" });
+  await until(() => document.querySelector(".home [data-start]"), "Home, after Escape");
+  const next = document.querySelectorAll(".home .rows.numbered .row");
+  const courses = document.querySelectorAll("details.course");
+  lines.push(`home: ${next.length} up next, ${courses.length} ${courses.length === 1 ? "course" : "courses"}`);
+  // A course opens to its topics, and practising one is a plan the session then says it studies by.
+  const course = courses[0] as HTMLDetailsElement;
+  course.open = true;
+  const practise = await until(
     () =>
-      document.querySelector(".study-strip .label")?.textContent?.startsWith("Practise") &&
-      document.querySelector(".study-strip .label"),
-    "a session by the practice plan",
+      [...course.querySelectorAll<HTMLButtonElement>(".topic-row button")].find((b) => b.textContent === "Practise"),
+    "a topic to practise",
   );
-  lines.push(`a topic's practice plan studied by: ${strip.textContent}`);
-  const cards = await visit("plans", () => {
-    const found = document.querySelectorAll(".plan-card");
-    return found.length > 1 ? found : null;
-  });
-  lines.push(`plans: ${cards.length} cards`);
-  // Back to every course.
-  const every = cards[0].querySelector<HTMLButtonElement>(".plan-buttons button");
-  if (every?.textContent !== "Study by this") throw new Error("every course cannot be chosen again");
-  every.click();
+  practise.click();
+  const strip = await until(() => {
+    const label = document.querySelector(".study-strip .label");
+    return label?.textContent?.startsWith("Practise") ? label : null;
+  }, "a session by the practice plan");
+  lines.push(`practised one topic: ${strip.textContent}`);
+  key({ key: "Escape" });
+  // Back to every course with the plan's choice.
+  const select = await until(() => document.querySelector<HTMLSelectElement>(".plan-pick select"), "the plan's choice");
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, "");
+  select.dispatchEvent(new Event("change", { bubbles: true }));
   await until(
-    () => document.querySelector(".plan-card.on")?.querySelector("h2")?.textContent === "Every course",
+    () => document.querySelector<HTMLSelectElement>(".plan-pick select")?.value === "",
     "every course chosen",
   );
-  const shelf = await visit("library", () => {
-    const found = document.querySelectorAll(".library-row");
+  lines.push(`plans to choose from: ${select.options.length - 1}`);
+  // The stats open over Home, and Escape closes them.
+  document.querySelector<HTMLButtonElement>(".stats-strip")?.click();
+  const tiles = await until(() => {
+    const found = document.querySelectorAll(".sheet .tile");
     return found.length ? found : null;
-  });
-  lines.push(`library: ${shelf.length} ${shelf.length === 1 ? "course" : "courses"}`);
-  // The sidebar hides and comes back with its key.
-  window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", metaKey: true, bubbles: true, cancelable: true }));
-  await until(() => document.querySelector(".shell.rail-hidden [data-place-menu]"), "the sidebar hidden");
-  document.querySelector<HTMLButtonElement>("[data-place-menu]")?.click();
-  await until(() => document.querySelector(".shell:not(.rail-hidden)"), "the sidebar shown again");
-  lines.push("the sidebar hides and comes back");
-  const tiles = await visit("stats", () => {
-    const found = document.querySelectorAll(".view .tile");
-    return found.length ? found : null;
-  });
+  }, "the stats");
   const answered = [...tiles].find((tile) => tile.querySelector(".tile-label")?.textContent?.startsWith("answers,"));
   lines.push(`stats: ${tiles.length} tiles, ${answered?.querySelector(".tile-value")?.textContent} answers`);
-  await visit("today", () => document.querySelector("[data-start]"));
+  key({ key: "Escape" });
+  await until(() => !document.querySelector(".sheet"), "the stats closed");
+  // The palette opens with its key, finds a command, and closes.
+  key({ key: "k", metaKey: true });
+  const field = await until(() => document.querySelector<HTMLInputElement>(".palette-field"), "the palette");
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "stats");
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  const found = await until(() => document.querySelector(".palette-list button.on"), "a command found");
+  lines.push(`palette: "stats" finds ${found.querySelector("span")?.textContent}`);
+  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  await until(() => !document.querySelector(".palette"), "the palette closed");
 }
 // Cancelable, as a real key press is, so that a handler can take it. Returns false when
 // one did, with `preventDefault()`.
@@ -166,28 +157,26 @@ export async function smoke(): Promise<void> {
       return;
     }
     const first = await until(
-      () =>
-        document.querySelector<HTMLElement>("[data-start]") ??
-        current(".paper p, .prompt p") ??
-        document.querySelector<HTMLElement>(".courses button"),
-      "the chooser, Today, or the first card",
+      () => document.querySelector<HTMLElement>("[data-start]") ?? current(".paper p, .prompt p"),
+      "Home or the first card",
     );
-    if (first.matches("[data-start]")) {
-      const tiles = [...document.querySelectorAll(".today .tile")].map(
-        (tile) => `${tile.querySelector(".tile-value")?.textContent} ${tile.querySelector(".tile-label")?.textContent}`,
-      );
-      lines.push(`today: ${tiles.join(", ")}`);
-      first.click();
-      await until(() => current(".paper p, .prompt p"), "the first card");
-    } else if (first instanceof HTMLButtonElement) {
+    if (first.matches("[data-start]") && !document.querySelector("details.course")) {
       // Adding a course to the empty library reloads the page. The check starts again there.
-      const intervals = [...document.querySelectorAll<HTMLButtonElement>(".courses button")].find((button) =>
-        button.textContent?.includes("Intervals"),
+      const intervals = await until(
+        () =>
+          [...document.querySelectorAll<HTMLButtonElement>(".add-buttons button")].find((button) =>
+            button.textContent?.includes("Intervals"),
+          ),
+        "Intervals offered to add",
       );
-      if (!intervals) throw new Error("the library does not offer the Intervals example");
       sessionStorage.setItem("parameter-smoke", "added Intervals to the empty library");
       intervals.click();
       return;
+    }
+    if (first.matches("[data-start]")) {
+      lines.push(`home: ${document.querySelector(".start-counts")?.textContent}`);
+      first.click();
+      await until(() => current(".paper p, .prompt p"), "the first card");
     }
     lines.push(sessionStorage.getItem("parameter-smoke") ?? "opened the course without the chooser");
     // How long after the page started each stage was done: the course opened, its MDX

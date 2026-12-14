@@ -16,19 +16,19 @@ Para studies at the level of the person: every course in your **library** is ope
 
 A course with a problem is not added, and one that develops a problem stays in the library, marked, and is not studied until it is fixed. The Library lists what is wrong and where. [Checking a course](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) says what each message means.
 
-## The places
+## Home and the session
 
-Para opens on **Today**. The rail on the left moves between seven places, and so do Cmd or Ctrl with 1 to 7. Cmd or Ctrl with `\` hides the rail, and it stays hidden the next time; the ☰ button, or the same keys, bring it back.
+Para has two screens. **Home** is everything between sessions, on one page:
 
-| Place | What it is for |
-| --- | --- |
-| Today | The plan you study by, how many reviews are due and new topics ready, by course too, today's answers and time, and the start of a session. Enter starts it. |
-| Study | The session itself. **← Today** goes back. |
-| Queue | Everything the app would ask next, across your courses, in order, and what is set aside. Each topic can be asked next, given priority, skipped until tomorrow, or suspended. |
-| Topics | Every topic of every course, grouped by course and folder, with where it stands and its chance of recall. Filter by course or label, search by name, practise one topic on its own, or change where it is in the queue. |
-| Plans | What to study, as files: every course, each course's own plans, and yours. Choose one, or write a new one. [Plans](./plans.md) is the file format. |
-| Stats | Time studied, answers and how many were right, recall after a gap, days studied, reviews coming due, and the weakest topics, over 7, 30, or 90 days, for every course or one. Every number is worked out from the log. |
-| Library | The courses you study: add one, see what is wrong with one, or take one out. Its answers stay in the log, so adding it back picks up where it left off. |
+- **Studying**: what you study by, every course or a [plan](./plans.md), chosen from the list. **Edit** shows the plan's file; **Plans folder** shows where yours are.
+- **Start**, and how many reviews and new topics are waiting. Enter starts too.
+- Today's answers, time, days in a row, and recall after a gap this week. Click them for all your numbers: time, accuracy, the days you studied, reviews coming due, and your weakest topics, for every course or one, over 7, 30, or 90 days.
+- **Up next**: what you will be asked, in order, across your courses. Any topic can be asked **Next**, given **Priority**, skipped until tomorrow, or suspended.
+- **Courses**: each course opens to its topics, with where each stands. **Practise** asks only that topic. A course is added from a folder or from the ones that ship with the app, and taken out with **Remove from library**; its answers stay in the log.
+
+The **session** is the cards, full screen. Escape goes back to Home.
+
+Cmd or Ctrl with K opens the command palette from anywhere: start, open the stats, study by a plan, practise any topic, add a course.
 
 ## A session
 
@@ -36,7 +36,7 @@ A session is a column of cards that scrolls like any page: a lesson, then its qu
 
 The app chooses what comes next, from every course, taking turns between them. Within a course it finishes a topic you have started, teaches a new one when its prerequisites are learned, and brings back a learned topic when you are about to forget it. [Scheduling](./scheduling.md) has the rule.
 
-A plan changes what comes next: only its topics, or practice of every question in it whatever is due. So do the actions on the Queue and Topics screens. [Plans](./plans.md) says how.
+A plan changes what comes next: only its topics, or practice of every question in it whatever is due. So do **Next**, **Priority**, **Skip today**, **Suspend**, and **Practise** on Home. [Plans](./plans.md) says how.
 
 When nothing is ready to teach and nothing is due, the session is empty. Come back later.
 
@@ -48,9 +48,9 @@ When nothing is ready to teach and nothing is due, the session is empty. Come ba
 | 1 to 9 | Picks the option in that place. |
 | Tab, then arrows | Moves between the options without picking one. Enter or Space picks the one in focus. |
 | Cmd or Ctrl with L | Opens or closes the lesson above a question. |
-| Cmd or Ctrl with 1 to 7 | Moves to a place on the rail. |
-| Cmd or Ctrl with `\` | Hides or shows the rail. |
-| Enter, on Today | Starts a session. |
+| Enter, on Home | Starts a session. |
+| Escape, in a session | Goes back to Home. |
+| Cmd or Ctrl with K | Opens the command palette. |
 
 Arrow keys, Space, and the trackpad scroll, as they do on any page. A component in a course can take keys for itself while its card is the current one.
 

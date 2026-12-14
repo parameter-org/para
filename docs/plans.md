@@ -12,11 +12,11 @@ Plans are Para's for now. Once their shape settles they are a candidate for the 
 | Folder | Whose | Listed in Para as |
 | --- | --- | --- |
 | `plans/` in the course folder, beside `parameter.toml` | The course's author: an exam review, a unit, a quick path through | From the course |
-| `plans/` in Para's data folder (**Open the plans folder** on the Plans screen) | The learner's own | Yours |
+| `plans/` in Para's data folder (**Plans folder** on Home) | The learner's own | Yours |
 
 A learner's plan with a `course` key is listed only for that course. One without it is listed for every course, and matches what it can.
 
-A course's plan is for that course alone: studying by it asks nothing from the other courses. Practising one topic from the Topics screen is a plan too, made on the spot, for that topic's course. It has no file.
+A course's plan is for that course alone: studying by it asks nothing from the other courses. Practising one topic from Home is a plan too, made on the spot, for that topic's course. It has no file.
 
 Without a plan, Para asks from every course in the library.
 
@@ -43,9 +43,9 @@ until = "2026-12-19"
 | `exclude` | Topic or question names, or patterns, left out. | none |
 | `prefer` | Topics whose questions come before the others', within due reviews and within new topics. | none |
 | `new-per-day` | How many topics may be started in a day in each course, on the schedule. A day starts at 4 a.m. | no limit |
-| `until` | The date the plan is for, `YYYY-MM-DD`. Today shows how many days are left. | none |
+| `until` | The date the plan is for, `YYYY-MM-DD`. Home shows how many days are left. | none |
 
-Any other key is an error, and so is a `mode` that is neither of the two. The Plans screen lists a plan with an error, says what is wrong, and does not let it be chosen.
+Any other key is an error, and so is a `mode` that is neither of the two. Home lists a plan with an error as having a problem, and does not let it be chosen.
 
 ### Names and patterns
 
@@ -58,7 +58,7 @@ A name is a topic's or a question's name as the course has it: `range`, `range/h
 | `*/square` | every question named `square`, in any topic |
 | `*` | everything |
 
-A pattern that matches nothing is not an error: a plan can be shared between courses. The Plans screen notes it under the plan.
+A pattern that matches nothing is not an error: a plan can be shared between courses. Home notes it under the plan while you study by it.
 
 ## What a plan changes
 
@@ -66,7 +66,7 @@ A plan only changes what the scheduler asks next. It writes nothing to the log, 
 
 A plan never teaches a topic before the topics it requires. A locked topic in a plan waits until what it requires is learned, in practice too.
 
-Beside a plan, the learner can change the queue by hand, on the Queue and Topics screens. These are kept in Para's `study.toml`, by course, with the plan studied by, and not in any plan:
+Beside a plan, the learner can change the queue by hand, on Home. These are kept in Para's `study.toml`, by course, with the plan studied by, and not in any plan:
 
 | Action | Effect | Lasts |
 | --- | --- | --- |

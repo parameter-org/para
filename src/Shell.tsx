@@ -1,33 +1,19 @@
-// The app around the person's courses: a rail of places, and the place on show. Today is
-// where a day starts; Study is the session, across every course; Queue, Topics, Plans,
-// Stats, and Library are what a learner looks at and changes between sessions. The
-// platform key with 1 to 7 moves between them, and with \ hides or shows the rail.
+// The app around the person's courses: Home between sessions, the session itself full
+// screen, and two things that open over either: the stats, and the command palette, which
+// Cmd or Ctrl with K opens from anywhere. Escape leaves a session for Home.
 
-import { useCallback, useEffect, useState } from "react";
-import { explain, planList, queueView, studyStats } from "./api";
+import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { explain, libraryAdd, planList, plansFolder, queueView, studyBy, studyStats } from "./api";
 import { Session } from "./Session";
 import { modifierLabel } from "./text";
 import type { CourseEntry, CourseStats, CourseView, PlanSummary, QueueView } from "./types";
-import { Library } from "./views/Library";
-import { Plans } from "./views/Plans";
-import { Queue } from "./views/Queue";
+import { Home } from "./views/Home";
+import { type Command, Palette } from "./views/Palette";
 import { StatsView } from "./views/StatsView";
-import { Today } from "./views/Today";
-import { Topics } from "./views/Topics";
 
-export type Place = "today" | "study" | "queue" | "topics" | "plans" | "stats" | "library";
-
-const PLACES: [Place, string][] = [
-  ["today", "Today"],
-  ["study", "Study"],
-  ["queue", "Queue"],
-  ["topics", "Topics"],
-  ["plans", "Plans"],
-  ["stats", "Stats"],
-  ["library", "Library"],
-];
-
-const RAIL = "para.rail";
+type Mode = "home" | "session";
 
 export function Shell({
   courses,
@@ -42,8 +28,9 @@ export function Shell({
   /** A course joined or left the library. */
   onLibraryChanged: () => void;
 }) {
-  const [place, setPlace] = useState<Place>(courses.length ? "today" : "library");
-  const [rail, setRail] = useState(() => localStorage.getItem(RAIL) !== "hidden");
+  const [mode, setMode] = useState<Mode>("home");
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [queue, setQueue] = useState<QueueView | null>(null);
   const [plans, setPlans] = useState<PlanSummary[]>([]);
   const [stats, setStats] = useState<CourseStats[]>([]);
@@ -68,136 +55,128 @@ export function Shell({
     void onRefresh();
   }, [onRefresh, reload]);
 
-  // Coming back from a session, or to any place, shows the queue as it stands.
+  // Home shows the queue as it stands, after a session too.
   useEffect(() => {
-    if (place !== "study") void reload();
-  }, [place, reload]);
-
-  const toggleRail = useCallback(() => {
-    setRail((shown) => {
-      localStorage.setItem(RAIL, shown ? "hidden" : "shown");
-      return !shown;
-    });
-  }, []);
+    if (mode === "home") void reload();
+  }, [mode, reload]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
-      if (event.key === "\\") {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        toggleRail();
+        setPaletteOpen((open) => !open);
         return;
       }
-      const found = PLACES[Number(event.key) - 1];
-      if (!found) return;
-      event.preventDefault();
-      setPlace(found[0]);
+      // Escape leaves a session, unless something on the card took it.
+      if (event.key === "Escape" && !event.defaultPrevented && !paletteOpen) {
+        if (statsOpen) {
+          event.preventDefault();
+          setStatsOpen(false);
+        } else if (mode === "session") {
+          event.preventDefault();
+          setMode("home");
+        }
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggleRail]);
+  }, [mode, paletteOpen, statsOpen]);
+
+  const commands = useMemo<Command[]>(() => {
+    const study = (id: string | null) => () =>
+      studyBy(id).then(
+        () => {
+          changed();
+          setMode("session");
+        },
+        (reason) => setFailed(explain(reason)),
+      );
+    const list: Command[] = [
+      { id: "start", label: "Start", hint: "session", run: () => setMode("session") },
+      { id: "home", label: "Home", hint: "go", run: () => setMode("home") },
+      { id: "stats", label: "Stats", hint: "open", run: () => setStatsOpen(true) },
+      { id: "every", label: "Study every course", hint: "plan", run: study(null) },
+      ...plans
+        .filter((plan) => !plan.broken)
+        .map((plan) => ({
+          id: `plan ${plan.id}`,
+          label: `Study by ${plan.title}`,
+          hint: plan.course ? `plan · ${plan.course}` : "plan",
+          run: study(plan.id),
+        })),
+      ...courses.flatMap((course) =>
+        course.topics
+          .filter((topic) => topic.status !== "locked")
+          .map((topic) => ({
+            id: `topic ${course.id} ${topic.id}`,
+            label: `Practise ${topic.title}`,
+            hint: courses.length > 1 ? `topic · ${course.title}` : "topic",
+            run: study(`topic/${course.id}/${topic.id}`),
+          })),
+      ),
+      {
+        id: "add",
+        label: "Add a course folder…",
+        hint: "library",
+        run: () =>
+          void chooseFolder({ directory: true, title: "Add a course folder" }).then(async (folder) => {
+            if (!folder) return;
+            const entry = await libraryAdd(folder);
+            if (entry.open) onLibraryChanged();
+            else setFailed(`${entry.title} has problems and was not added. Add it from Home to see them.`);
+          }),
+      },
+      {
+        id: "plans",
+        label: "Open the plans folder",
+        hint: "files",
+        run: () => void plansFolder().then(revealItemInDir),
+      },
+    ];
+    return list;
+  }, [changed, courses, onLibraryChanged, plans]);
 
   const plan = queue?.plan ?? null;
-  const go = (to: Place) => () => setPlace(to);
   return (
-    <div className={rail ? "shell" : "shell rail-hidden"}>
-      <nav className="rail" aria-label="Places" aria-hidden={!rail} inert={!rail}>
-        <div className="rail-head">
-          <span className="label">Para</span>
-          <button
-            type="button"
-            className="text rail-toggle"
-            title={`Hide the sidebar (${mod}\\)`}
-            aria-keyshortcuts="Meta+Backslash Control+Backslash"
-            onClick={toggleRail}
-          >
-            ⟨
+    <div className="shell">
+      {failed ? (
+        <p className="banner" role="alert">
+          {failed}
+        </p>
+      ) : null}
+      {mode === "home" ? (
+        <Home
+          courses={courses}
+          entries={entries}
+          queue={queue}
+          plans={plans}
+          stats={stats}
+          onStart={() => setMode("session")}
+          onStats={() => setStatsOpen(true)}
+          onChanged={changed}
+          onLibraryChanged={onLibraryChanged}
+        />
+      ) : (
+        <>
+          <div className="study-strip">
+            <button type="button" className="text" data-home onClick={() => setMode("home")}>
+              ← Home <kbd>esc</kbd>
+            </button>
+            <span className="label">{plan ? plan.title : "Every course"}</span>
+            <span className="label hint">{mod}K for commands</span>
+          </div>
+          <Session courses={courses} onLogged={onRefresh} />
+        </>
+      )}
+      {statsOpen ? (
+        <div className="sheet" role="dialog" aria-modal="true" aria-label="Stats">
+          <button type="button" className="text sheet-close" onClick={() => setStatsOpen(false)}>
+            Close <kbd>esc</kbd>
           </button>
+          <StatsView />
         </div>
-        <ul>
-          {PLACES.map(([value, label], index) => (
-            <li key={value}>
-              <button
-                type="button"
-                className={place === value ? "on" : ""}
-                aria-current={place === value ? "page" : undefined}
-                aria-keyshortcuts={`Meta+${index + 1} Control+${index + 1}`}
-                data-place={value}
-                onClick={() => setPlace(value)}
-              >
-                <span>{label}</span>
-                {value === "queue" && queue ? <span className="count">{queue.items.length}</span> : null}
-                {value === "library" ? <span className="count">{courses.length}</span> : null}
-                <kbd>{`${mod}${index + 1}`}</kbd>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="rail-foot">
-          <button type="button" className="rail-plan" onClick={go("plans")}>
-            <span className="label">Studying</span>
-            <span>{plan ? plan.title : "Every course"}</span>
-          </button>
-        </div>
-      </nav>
-
-      <div className="place">
-        {!rail ? (
-          <button
-            type="button"
-            className="text rail-show"
-            title={`Show the sidebar (${mod}\\)`}
-            data-place-menu
-            onClick={toggleRail}
-          >
-            ☰
-          </button>
-        ) : null}
-        {failed ? (
-          <p className="banner" role="alert">
-            {failed}
-          </p>
-        ) : null}
-        {place === "today" ? (
-          <Today
-            courses={courses}
-            queue={queue}
-            stats={stats}
-            onStart={go("study")}
-            onPlans={go("plans")}
-            onQueue={go("queue")}
-            onLibrary={go("library")}
-          />
-        ) : null}
-        {place === "study" ? (
-          <>
-            <div className="study-strip">
-              <button type="button" className="text" onClick={go("today")}>
-                ← Today
-              </button>
-              <span className="label">{plan ? plan.title : "Every course"}</span>
-            </div>
-            <Session courses={courses} onLogged={onRefresh} />
-          </>
-        ) : null}
-        {place === "queue" ? <Queue queue={queue} onChanged={changed} /> : null}
-        {place === "topics" ? (
-          <Topics
-            courses={courses}
-            queue={queue}
-            onChanged={changed}
-            onPractise={() => {
-              changed();
-              setPlace("study");
-            }}
-          />
-        ) : null}
-        {place === "plans" ? (
-          <Plans courses={courses} plans={plans} queue={queue} onChanged={changed} onStart={go("study")} />
-        ) : null}
-        {place === "stats" ? <StatsView /> : null}
-        {place === "library" ? <Library entries={entries} courses={courses} onChanged={onLibraryChanged} /> : null}
-      </div>
+      ) : null}
+      {paletteOpen ? <Palette commands={commands} onClose={() => setPaletteOpen(false)} /> : null}
     </div>
   );
 }

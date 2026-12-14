@@ -842,116 +842,14 @@ button.text.switch {
   font-size: 0.85rem;
 }
 
-/* The app around a course: a rail of places on the left, the place on show beside it. */
+/* The app around the courses: Home or the session, and the stats or the palette over either. */
 
 .shell {
   flex: 1;
   min-height: 0;
   display: flex;
-}
-
-.rail {
-  flex: none;
-  width: 13.5rem;
-  display: flex;
   flex-direction: column;
-  gap: 1.2rem;
-  padding: 0.6rem 0.9rem 1.2rem;
-  border-right: 1px solid var(--line);
-  font-size: 0.92rem;
-}
-
-.rail-course {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  padding: 0 0.6rem;
-}
-
-.rail-course strong {
-  font-family: var(--serif);
-  font-size: 1.05rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.rail ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.15rem;
-}
-
-.rail li button {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: none;
-  border-radius: 8px;
-  padding: 0.5rem 0.6rem;
-  text-align: left;
-  color: var(--muted);
-}
-
-.rail li button:hover:not(:disabled) {
-  background: var(--wash);
-  color: var(--ink);
-}
-
-.rail li button.on {
-  background: var(--wash);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.rail li button span:first-child {
-  flex: 1;
-}
-
-.rail li button kbd {
-  opacity: 0;
-  font-size: 0.72rem;
-}
-
-.rail li button:hover kbd,
-.rail li button:focus-visible kbd {
-  opacity: 1;
-}
-
-.rail .count,
-.segmented .count {
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-  color: var(--faint);
-}
-
-.rail-foot {
-  margin-top: auto;
-  display: grid;
-  gap: 0.4rem;
-}
-
-.rail-foot button.text {
-  text-align: left;
-  padding-left: 0.6rem;
-}
-
-.rail-plan {
-  display: grid;
-  gap: 0.1rem;
-  text-align: left;
-  border-radius: 10px;
-  padding: 0.55rem 0.7rem;
-}
-
-.place {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+  position: relative;
 }
 
 .view {
@@ -1473,67 +1371,6 @@ table.grid th {
   letter-spacing: 0.04em;
 }
 
-@media (max-width: 52rem) {
-  .rail {
-    width: 4.2rem;
-    padding: 0.6rem 0.4rem;
-  }
-  .rail-course,
-  .rail-foot,
-  .rail li button kbd,
-  .rail .count {
-    display: none;
-  }
-  .rail li button {
-    justify-content: center;
-    padding: 0.5rem 0.2rem;
-    font-size: 0.78rem;
-  }
-}
-
-/* The rail hides with Cmd or Ctrl and \, and a small button brings it back. */
-
-.rail-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 0.2rem 0 0.6rem;
-}
-
-.rail-toggle,
-.rail-show {
-  padding: 0.3rem 0.5rem;
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.shell .rail {
-  transition:
-    margin-left 180ms ease,
-    opacity 180ms ease;
-}
-
-.shell.rail-hidden .rail {
-  margin-left: -13.5rem;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.place {
-  position: relative;
-}
-
-.rail-show {
-  position: absolute;
-  top: 0.4rem;
-  left: 0.6rem;
-  z-index: 3;
-}
-
-.shell.rail-hidden .study-strip {
-  padding-left: 3rem;
-}
-
 /* Several courses at once: a card, a row, and a list say which course they are from. */
 
 .eyebrow .course-name {
@@ -1561,8 +1398,264 @@ table.grid th {
   margin: 0.4rem 0 0;
 }
 
-@media (max-width: 52rem) {
-  .shell.rail-hidden .rail {
-    margin-left: -4.2rem;
-  }
+/* Home. */
+
+.home-head {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 2rem;
+}
+
+.plan-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.plan-pick select {
+  font: inherit;
+  font-family: var(--serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.35rem 0.6rem;
+  max-width: 100%;
+}
+
+.plan-pick button.text {
+  padding: 0.2rem 0.3rem;
+  font-size: 0.88rem;
+}
+
+.start-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.start-counts {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  color: var(--muted);
+}
+
+button.stats-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.4rem;
+  width: 100%;
+  text-align: left;
+  border-radius: var(--parameter-radius);
+  padding: 0.75rem 1rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.stats-strip strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-strip .more {
+  margin-left: auto;
+  color: var(--ink);
+}
+
+details.set-aside > summary,
+details.course > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+details.set-aside > summary::-webkit-details-marker,
+details.course > summary::-webkit-details-marker {
+  display: none;
+}
+
+.courses-list {
+  margin: 0 0 2rem;
+}
+
+details.course {
+  border-bottom: 1px solid var(--line);
+}
+
+details.course > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.85rem 0;
+}
+
+details.course > summary::before {
+  content: "›";
+  display: inline-block;
+  width: 0.8rem;
+  color: var(--faint);
+  transition: transform 150ms ease;
+}
+
+details.course[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.course-title {
+  flex: 1 1 12rem;
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.progress {
+  width: 6rem;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: var(--wash);
+  overflow: hidden;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+
+details.course .rows {
+  margin-left: 1.2rem;
+}
+
+.course-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.2rem 0 0.8rem 1.2rem;
+}
+
+.course-foot button.text {
+  padding: 0.2rem 0;
+  font-size: 0.85rem;
+}
+
+.add-course {
+  padding: 1rem 0;
+}
+
+.add-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
+
+.add-buttons button {
+  padding: 0.5rem 1rem;
+}
+
+.add-buttons button.text {
+  padding: 0.3rem 0.2rem;
+}
+
+.study-strip .hint {
+  margin-left: auto;
+  color: var(--faint);
+}
+
+/* The stats, over Home or the session. */
+
+.sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.sheet-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 1.2rem;
+  z-index: 1;
+}
+
+/* The command palette. */
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 14vh;
+}
+
+.palette-scrim {
+  position: absolute;
+  inset: 0;
+  border: none;
+  border-radius: 0;
+  background: rgb(0 0 0 / 0.25);
+  cursor: default;
+}
+
+.palette {
+  position: relative;
+  width: min(36rem, calc(100% - 2rem));
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--parameter-radius);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.18);
+  overflow: hidden;
+}
+
+input.palette-field {
+  border: none;
+  border-bottom: 1px solid var(--line);
+  padding: 0.95rem 1.1rem;
+  font-size: 1.05rem;
+  background: transparent;
+  outline: none;
+}
+
+.palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.3rem;
+  overflow-y: auto;
+}
+
+.palette-list button {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border: none;
+  border-radius: 8px;
+  padding: 0.55rem 0.8rem;
+  text-align: left;
+}
+
+.palette-list button.on {
+  background: var(--wash);
+}
+
+.palette-list .hint {
+  font-size: 0.8rem;
+  color: var(--faint);
+}
+
+.palette-list .quiet {
+  padding: 0.6rem 0.8rem;
+  margin: 0;
 }

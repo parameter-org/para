@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { explain, studyStats } from "../api";
 import type { CourseStats, DayStats } from "../types";
 import { ago, CoursePicker, minutes, percent, recallText, together } from "./shared";
-import { Tile } from "./Today";
 
 const RANGES = [7, 30, 90] as const;
 
@@ -178,4 +177,13 @@ function dayLabel(back: number): string {
   const day = new Date();
   day.setDate(day.getDate() - back);
   return day.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function Tile({ value, label }: { value: number | string; label: string }) {
+  return (
+    <div className="tile">
+      <span className="tile-value">{value}</span>
+      <span className="tile-label">{label}</span>
+    </div>
+  );
 }

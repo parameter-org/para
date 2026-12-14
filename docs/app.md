@@ -81,7 +81,7 @@ Para studies at the level of the person. The process holds every course of the l
 
 Before every step, answer, and queue, `src-tauri/src/study.rs` sets each course's rules: what the plan studied by asks of that course, read from its file, or nothing when the course is not in the plan; then the learner's priorities, suspended and skipped topics for it from `study.toml`; the topic asked next; and when the learner's day began, at 4 a.m. local time. Each course's scheduler lists its queue by its rules. The person's queue merges them: pinned topics, then started topics, then due reviews and practice, then new topics, and within each the courses take turns, in the library's order. Practice takes the question asked longest ago, from whichever course. The person's next question is the head of one course's queue, so that course's session checks the reply as it always has, and the course and topic answered last are passed over when another course can come first.
 
-`src/Shell.tsx` is the app around the courses: a rail that hides, and seven places, each a component in `src/views/` except the session.
+`src/Shell.tsx` is the app around the courses: Home, `src/views/Home.tsx`, or the session, with the stats, `src/views/StatsView.tsx`, and the command palette, `src/views/Palette.tsx`, opening over either.
 
 ## The session screen
 
