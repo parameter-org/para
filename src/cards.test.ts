@@ -12,14 +12,24 @@ const step: Step = {
   questionId: "fifth/01",
   promptPath: "src/fifth/01/question.mdx",
   check: { kind: "input" },
+  why: "continuing",
   successes: 1,
   answers: 1,
   passes: 3,
 };
 
 const topics: TopicCard[] = [
-  { id: "fifth", title: "The fifth", status: "learning", dueInDays: 2, successes: 1, answers: 1 },
-  { id: "octave", title: "The octave", status: "due", dueInDays: 0, successes: 3, answers: 3 },
+  {
+    id: "fifth",
+    title: "The fifth",
+    status: "learning",
+    dueInDays: 2,
+    recall: 0.8,
+    successes: 1,
+    answers: 1,
+    group: "",
+  },
+  { id: "octave", title: "The octave", status: "due", dueInDays: 0, recall: 0.89, successes: 3, answers: 3, group: "" },
 ];
 
 function answered(over: Partial<Step>, outcome: Partial<Outcome>): AskCard {

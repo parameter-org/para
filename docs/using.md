@@ -12,15 +12,30 @@ npm install
 npm run tauri dev
 ```
 
-The app starts by asking for a course: one of the two that ship with it, or any folder, with **Open a course folder…**. It remembers the last one and opens it next time. **Courses** goes back to the list.
+The app starts by asking for a course: one of the two that ship with it, or any folder, with **Open a course folder…**. It remembers the last one and opens it next time. **Change course**, at the foot of the rail, goes back to the list.
 
 A course with a problem does not open. The app lists what is wrong and where. [Checking a course](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) says what each message means.
+
+## The places
+
+A course opens on **Today**. The rail on the left moves between six places, and so do Cmd or Ctrl with 1 to 6.
+
+| Place | What it is for |
+| --- | --- |
+| Today | The plan you study by, how many reviews are due and new topics ready, today's answers and time, and the start of a session. Enter starts it. |
+| Study | The session itself. **← Today** goes back. |
+| Queue | Everything the app would ask next, in order, and what is set aside. Each topic can be asked next, given priority, skipped until tomorrow, or suspended. |
+| Topics | Every topic, grouped by its folder, with where it stands and its chance of recall. Filter by label, search by name, practise one topic on its own, or change where it is in the queue. |
+| Plans | What to study, as files: the whole course, the course's own plans, and yours. Choose one, or write a new one from a choice of topics. [Plans](./plans.md) is the file format. |
+| Stats | Time studied, answers and how many were right, recall after a gap, days studied, reviews coming due, and the weakest topics, over 7, 30, or 90 days. Every number is worked out from the log. |
 
 ## A session
 
 A session is a column of cards that scrolls like any page: a lesson, then its question, then the verdict, and the next piece below. A new topic starts with its lesson. A review goes straight to a question.
 
 The app chooses what comes next. It finishes a topic you have started, teaches a new one when its prerequisites are learned, and brings back a learned topic when you are about to forget it. [Scheduling](./scheduling.md) has the rule.
+
+A plan changes what comes next: only its topics, or practice of every question in it whatever is due. So do the actions on the Queue and Topics screens. [Plans](./plans.md) says how.
 
 When nothing is ready to teach and nothing is due, the session is empty. Come back later.
 
@@ -32,6 +47,8 @@ When nothing is ready to teach and nothing is due, the session is empty. Come ba
 | 1 to 9 | Picks the option in that place. |
 | Tab, then arrows | Moves between the options without picking one. Enter or Space picks the one in focus. |
 | Cmd or Ctrl with L | Opens or closes the lesson above a question. |
+| Cmd or Ctrl with 1 to 6 | Moves to a place on the rail. |
+| Enter, on Today | Starts a session. |
 
 Arrow keys, Space, and the trackpad scroll, as they do on any page. A component in a course can take keys for itself while its card is the current one.
 

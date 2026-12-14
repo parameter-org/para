@@ -66,11 +66,19 @@ A graded reply adds one answer to the log, as [the log's specification](https://
 | `course_build` | Builds the open course. |
 | `current_step`, `submit_answer` | A step and a reply. |
 | `record_lesson` | A lesson the learner has left, and how long it was shown. |
+| `queue_view` | The queue under the rules in force, what is set aside, and the plan studied by. |
+| `plan_list`, `use_plan`, `save_plan`, `plans_folder` | The plans for the open course, choosing one, writing a new one of the learner's, and where theirs are kept. [Plans](./plans.md). |
+| `topic_action` | Asks a topic next, gives it priority, skips it until tomorrow, or suspends it, and the reverse of each. |
+| `study_stats` | The learner's numbers for the open course over a number of days, from the log. |
 | `smoke_enabled`, `smoke_report`, `smoke_conformance_course` | The self-check below: whether to run it, and what it saw. They do anything only in a development build started by `npm run check:app`. |
 
 The types of everything that crosses this boundary are written once, in Rust. `cargo test` writes the matching TypeScript into `src/bindings`. The JSON uses camelCase names. The log file does not.
 
 Course files reach the page over the `course://` scheme, and not through a command. [Builder](#serving) describes it.
+
+## The places
+
+`src/Shell.tsx` is the app around a course: a rail and six places, each a component in `src/views/` except the session. Before every step, answer, and queue, the process works out the rules in force in `src-tauri/src/study.rs`: the plan studied by, read from its file, then the learner's priorities, suspended and skipped topics from `study.toml`, the topic asked next, and when the learner's day began, at 4 a.m. local time. The session's scheduler asks by those rules, so a reply is checked against the question they choose.
 
 ## The session screen
 

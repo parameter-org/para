@@ -2,7 +2,18 @@
 // after that works on the open course.
 
 import { invoke } from "@tauri-apps/api/core";
-import type { CourseSnapshot, Diagnostic, Example, Outcome, Reply, Step } from "./types";
+import type {
+  CourseSnapshot,
+  Diagnostic,
+  Example,
+  Outcome,
+  PlanDraft,
+  PlanSummary,
+  QueueView,
+  Reply,
+  Stats,
+  Step,
+} from "./types";
 
 export function explain(error: unknown): string {
   if (typeof error === "string") return error;
@@ -58,6 +69,43 @@ export function recordLesson(topic: string, duration: number): Promise<void> {
 /** Build the open course in the app's process. Returns every file that did not build. */
 export function courseBuild(): Promise<Diagnostic[]> {
   return invoke<Diagnostic[]>("course_build");
+}
+
+/** The queue: everything the scheduler would ask next, in order, and what is set aside. */
+export function queueView(): Promise<QueueView> {
+  return invoke<QueueView>("queue_view");
+}
+
+/** Every plan for the open course: the course's own, then the learner's. */
+export function planList(): Promise<PlanSummary[]> {
+  return invoke<PlanSummary[]>("plan_list");
+}
+
+/** Study by a plan, or by the whole course when `id` is null. */
+export function studyBy(id: string | null): Promise<void> {
+  return invoke<void>("use_plan", { id });
+}
+
+export type TopicAction = "pin" | "unpin" | "skip" | "unskip" | "suspend" | "unsuspend" | "prefer" | "unprefer";
+
+/** Change where a topic stands in the queue. */
+export function topicAction(topic: string, action: TopicAction): Promise<void> {
+  return invoke<void>("topic_action", { topic, action });
+}
+
+/** Write a new plan of the learner's and study by it. Returns its id. */
+export function savePlan(draft: PlanDraft): Promise<string> {
+  return invoke<string>("save_plan", { draft });
+}
+
+/** The folder of the learner's own plans. */
+export function plansFolder(): Promise<string> {
+  return invoke<string>("plans_folder");
+}
+
+/** The learner's numbers for the open course over the last `days` days. */
+export function studyStats(days: number): Promise<Stats> {
+  return invoke<Stats>("study_stats", { days });
 }
 
 export function smokeEnabled(): Promise<boolean> {

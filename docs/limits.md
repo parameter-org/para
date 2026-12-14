@@ -14,7 +14,9 @@ Everything on this page is not built in Para. Other pages link here instead of s
 | **Review credit between topics** | A topic is reviewed by its own questions only, however much later topics use it. | A player working it out from `requires`, or an edge that says a topic exercises another. Format 5 had `practice` edges, dropped because they made courses harder to write. |
 | **Using all of a result** | This scheduler grades a result by whether it passed, and by effort when a log line has it. The score beyond passing and the duration are kept in the log and not used. A `choice` question that can be guessed counts as much as a typed answer. | Grading from the score and the duration, discounting a guessable question, and checking against learners' logs that it predicts recall better. |
 | **Asking the learner how hard an answer felt** | The app never asks, so its log has no `effort`, and a passed answer is always Good. A question cannot report effort: it is the player's to ask. | An optional Hard and Easy after a verdict, if learners find it worth the extra key. |
-| **A cap on new topics in a session** | A due review comes before a new topic, and that is the only brake. | A limit the person sets, next to the retention target. |
+| **A cap on new topics without a plan** | A plan can set `new-per-day`. Studying the whole course, a due review comes before a new topic, and that is the only brake. | The same limit in Para's settings, for the whole course. |
+| **Plans across courses** | A plan, and the queue, are for the open course. | A session over several courses at once, which needs the page to load more than one course. |
+| **Plans in the standard** | Plans are Para's files, read from a course's `plans/` folder. | The shape on [Plans](./plans.md), once it settles, written into the Parameter specification, so any player reads a course's plans. |
 
 ## The app
 

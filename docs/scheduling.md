@@ -106,6 +106,20 @@ The choice also says whether it is `continuing` a started topic, from step 1.
 - **Examples, then the answer.** Sweller and Cooper (1985). The lesson is shown the first time a topic comes up, before its first question. It is logged as a lesson, which this scheduler does not use yet.
 - **Do not let new topics outrun review.** Reddy and colleagues (2016) describe a tipping point when new items arrive faster than reviews can be kept up. Putting due reviews first in step 4 is the brake. There is no cap on new topics in a session.
 
+## Rules and the queue
+
+Everything above is the default. The learner and their [plan](./plans.md) can ask for something else, as a set of rules, `Rules` in `scheduler.rs`, and the scheduler then lists everything it would ask, in order: the **queue**. The next question is the queue's first.
+
+- **Topics in play.** Only these are considered, for a started topic too. A topic set aside, suspended or skipped, is out of play.
+- **Pinned.** A topic the learner asked for next comes first, even when it is not due, unless it is locked.
+- **Preferred.** Within due reviews, and within new topics, a preferred topic comes first. A due review still comes before any new topic.
+- **New topics a day.** Once that many topics have a first answer since the day began, no new topic is queued. A started topic is still continued.
+- **Practice.** Instead of the schedule, every question in play of a topic that is learned or ready, whether due or not: the one answered longest ago first, never-answered first of all, then the topic recalled least. The topic just answered moves back one place, as on the schedule.
+
+*Why.* A learner preparing for an exam needs every question in scope, not only the due ones, and the one they have not seen longest is the one most worth seeing. Practice answers are ordinary answers: FSRS gives one soon after the last little weight, so cramming does not push the next review far off. No rule lets a locked topic be taught, because a topic is never taught before what it requires.
+
+With no rules, the queue's first is exactly the question the steps above choose: `the_default_rules_queue_starts_with_the_next_question` holds it, and every rule has a test named for it.
+
 ## What the scheduler cannot see
 
 `crates/para-study/tests/graph_stress.rs` drives the scheduler from the outside and records three things it cannot check.

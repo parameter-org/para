@@ -1,4 +1,4 @@
-// The app: open a course, build it, list what is wrong with it, then study.
+// The app: open a course, build it, list what is wrong with it, then the places around it.
 //
 // The page shows one course for as long as it lives. Choosing another course opens it and
 // reloads the page, so no module of the course before it is still loaded.
@@ -7,7 +7,7 @@ import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { closeCourse, explain, inTauri, listExamples, loadCourse, openCourse, openExample, reopenCourse } from "./api";
 import { prepareCourse } from "./course";
-import { Session } from "./Session";
+import { Shell } from "./Shell";
 import type { CourseSnapshot, Diagnostic, Example } from "./types";
 
 const broken = (found: Diagnostic[]) => found.some((item) => item.severity === "error");
@@ -165,13 +165,5 @@ export function App() {
       </main>
     );
   }
-  return (
-    <>
-      <button type="button" className="text switch" onClick={leave}>
-        Courses
-      </button>
-      {diagnostics.length ? <Report items={diagnostics} aside /> : null}
-      <Session topics={snapshot.topics} onLogged={refresh} />
-    </>
-  );
+  return <Shell course={snapshot} diagnostics={diagnostics} onRefresh={refresh} onLeave={leave} />;
 }

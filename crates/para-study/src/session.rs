@@ -7,7 +7,7 @@ use parameter_course::{Answer as Given, Check, Course, Error, Question, Topic};
 use parameter_log::{Lesson, Log, Writer};
 
 use crate::err;
-use crate::scheduler::{self, Answer, Graph, Kind, PASSES, Replay, TopicSpec};
+use crate::scheduler::{self, Answer, Graph, Kind, PASSES, Replay, Rules, TopicSpec, Why};
 
 /// Where a topic stands for the learner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -42,8 +42,78 @@ pub struct TopicCard {
     /// Days until this topic is due. Zero when it is due now. Null until it
     /// is learned.
     pub due_in_days: Option<f32>,
+    /// The chance of recall now, once the topic has been answered.
+    pub recall: Option<f32>,
     pub successes: u32,
     pub answers: u32,
+    /// The topic's group: its name up to the last `/`, empty at the top.
+    pub group: String,
+}
+
+/// One place in the learner's queue.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct QueueItem {
+    pub topic: String,
+    pub title: String,
+    pub question: String,
+    pub kind: Kind,
+    pub why: Why,
+    pub recall: Option<f32>,
+    /// Days since this question was last answered.
+    pub last_asked_days: Option<f32>,
+}
+
+/// The learner's numbers for one day.
+#[derive(Debug, Clone, Default, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DayStats {
+    /// Seconds spent answering and reading lessons. One answer or lesson
+    /// counts at most ten minutes, so a card left open does not count as study.
+    pub seconds: f64,
+    pub answers: u32,
+    pub passed: u32,
+    pub lessons: u32,
+    /// Topics answered for the first time.
+    pub started: u32,
+    /// Answers on a topic last answered at least half a day before: recall
+    /// after a gap, and how many of those passed.
+    pub recalls: u32,
+    pub recalled: u32,
+}
+
+/// One topic's numbers.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TopicStats {
+    pub id: String,
+    pub title: String,
+    pub answers: u32,
+    pub passed: u32,
+    pub recall: Option<f32>,
+    pub due_in_days: Option<f32>,
+    /// Days since the topic was last answered.
+    pub last_days: Option<f32>,
+}
+
+/// Everything the stats screen shows, worked out from the log.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Stats {
+    /// Today first, then each day before it.
+    pub days: Vec<DayStats>,
+    /// Days in a row with at least one answer, ending today or yesterday.
+    pub streak: u32,
+    /// Reviews that come due on each of the next fourteen days, today first,
+    /// with today's counting the ones already due.
+    pub forecast: Vec<u32>,
+    pub topics: Vec<TopicStats>,
+    pub learned: u32,
+    pub total: u32,
 }
 
 /// The next thing to show: a question, and the lesson that goes with it.
@@ -64,6 +134,8 @@ pub struct Step {
     /// The course path of the question file.
     pub prompt_path: String,
     pub check: CheckView,
+    /// Why the scheduler chose it.
+    pub why: Why,
     pub successes: u32,
     pub answers: u32,
     /// Counted successes a topic needs before it is learned.
@@ -139,6 +211,8 @@ pub struct Session {
     /// The log, replayed. Each new answer is added to it, so a step or an
     /// answer does not replay the log again.
     replay: Replay,
+    /// What the learner and their plan ask of the scheduler.
+    rules: Rules,
 }
 
 impl Session {
@@ -177,6 +251,7 @@ impl Session {
             joined: Vec::new(),
             replay: Replay::new(&graph, &[])?,
             graph,
+            rules: Rules::default(),
         };
         session.joined = session.joined_log();
         session.replay = Replay::new(&session.graph, &session.joined)?;
@@ -218,6 +293,138 @@ impl Session {
         })?;
         self.log.insert_lesson(lesson);
         Ok(())
+    }
+
+    /// Ask the scheduler for what the learner and their plan want. The next
+    /// step and the next answer follow these rules.
+    pub fn set_rules(&mut self, rules: Rules) {
+        self.rules = rules;
+    }
+
+    pub fn rules(&self) -> &Rules {
+        &self.rules
+    }
+
+    /// The topic a question belongs to.
+    pub fn topic_of(&self, question: &str) -> Option<&str> {
+        self.course
+            .question_order
+            .iter()
+            .find(|(_, questions)| questions.iter().any(|q| q == question))
+            .map(|(topic, _)| topic.as_str())
+    }
+
+    /// Everything the scheduler would ask, in order, as things stand.
+    pub fn queue(&self, now: u64) -> Result<Vec<QueueItem>, Error> {
+        let queue = self.replay.queue(&self.graph, now, self.retention, &self.rules)?;
+        Ok(queue
+            .into_iter()
+            .map(|queued| QueueItem {
+                title: self
+                    .course
+                    .topics
+                    .get(&queued.topic)
+                    .map(|t| t.title.clone())
+                    .unwrap_or_default(),
+                topic: queued.topic,
+                question: queued.question,
+                kind: queued.kind,
+                why: queued.why,
+                recall: queued.recall,
+                last_asked_days: queued.last_asked.map(|at| days(now.saturating_sub(at))),
+            })
+            .collect())
+    }
+
+    /// Topics started since `day_start`.
+    pub fn started_since(&self, day_start: u64) -> u32 {
+        self.replay.started_since(day_start)
+    }
+
+    /// The learner's numbers for this course over the `days` days up to
+    /// `now`. `day_start` is when today began on the learner's clock.
+    pub fn stats(&self, now: u64, day_start: u64, days_back: u32) -> Result<Stats, Error> {
+        const CAP: f64 = 600.0;
+        let day_of = |at: u64| -> Option<usize> {
+            let index = if at >= day_start {
+                0
+            } else {
+                (day_start - 1 - at) / 86_400 + 1
+            };
+            (index < u64::from(days_back)).then_some(index as usize)
+        };
+        let mut days_out = vec![DayStats::default(); days_back as usize];
+        let mut by_topic: BTreeMap<&str, (u32, u32, u64)> = BTreeMap::new();
+        let mut last_on_topic: BTreeMap<&str, u64> = BTreeMap::new();
+        let mut ordered: Vec<&Answer> = self.joined.iter().collect();
+        ordered.sort_by_key(|answer| answer.at);
+        for answer in ordered {
+            let Some(topic) = self.topic_of(&answer.question) else {
+                continue;
+            };
+            let previous = last_on_topic.insert(topic, answer.at);
+            let entry = by_topic.entry(topic).or_default();
+            entry.0 += 1;
+            entry.1 += u32::from(answer.passed);
+            entry.2 = answer.at;
+            let Some(index) = day_of(answer.at) else { continue };
+            let day = &mut days_out[index];
+            day.answers += 1;
+            day.passed += u32::from(answer.passed);
+            day.seconds += answer.duration.unwrap_or(0.0).clamp(0.0, CAP);
+            match previous {
+                None => day.started += 1,
+                Some(before) if answer.at.saturating_sub(before) >= 43_200 => {
+                    day.recalls += 1;
+                    day.recalled += u32::from(answer.passed);
+                }
+                Some(_) => {}
+            }
+        }
+        let lessons = parameter_log::join_lessons(&self.course, self.log.lessons_of(&self.course.manifest.source));
+        for lesson in lessons {
+            if let Some(index) = day_of(lesson.at) {
+                days_out[index].lessons += 1;
+                days_out[index].seconds += lesson.duration.unwrap_or(0.0).clamp(0.0, CAP);
+            }
+        }
+        let streak_from = usize::from(days_out.first().is_some_and(|today| today.answers == 0));
+        let streak = days_out
+            .iter()
+            .skip(streak_from)
+            .take_while(|day| day.answers > 0)
+            .count() as u32;
+
+        let progress = self.replay.progress(&self.graph, now, self.retention)?;
+        let mut forecast = vec![0u32; 14];
+        let mut topics = Vec::new();
+        for (id, topic) in &self.course.topics {
+            let view = &progress.topics[id];
+            if let Some(wait) = view.due_in_days {
+                let index = wait.floor().max(0.0) as usize;
+                if let Some(slot) = forecast.get_mut(index) {
+                    *slot += 1;
+                }
+            }
+            let (answers, passed, last) = by_topic.get(id.as_str()).copied().unwrap_or_default();
+            topics.push(TopicStats {
+                id: id.clone(),
+                title: topic.title.clone(),
+                answers,
+                passed,
+                recall: view.recall,
+                due_in_days: view.due_in_days,
+                last_days: (answers > 0).then(|| days(now.saturating_sub(last))),
+            });
+        }
+        Ok(Stats {
+            days: days_out,
+            streak,
+            forecast,
+            learned: progress.topics.values().filter(|view| view.learned).count() as u32,
+            total: progress.topics.len() as u32,
+            topics,
+        })
     }
 
     /// The lines of the log that could not be read.
@@ -268,8 +475,13 @@ impl Session {
                     title: topic.title.clone(),
                     status: status_of(view.learned, view.due, view.answers, locked),
                     due_in_days: view.due_in_days,
+                    recall: view.recall,
                     successes: view.successes,
                     answers: view.answers,
+                    group: id
+                        .rsplit_once('/')
+                        .map(|(group, _)| group.to_string())
+                        .unwrap_or_default(),
                 },
             ));
         }
@@ -281,8 +493,18 @@ impl Session {
     }
 
     pub fn current_step(&self, now: u64) -> Result<Option<Step>, Error> {
-        let Some(chosen) = self.replay.next_question(&self.graph, now, self.retention)? else {
+        let queue = self.replay.queue(&self.graph, now, self.retention, &self.rules)?;
+        let Some(first) = queue.into_iter().next() else {
             return Ok(None);
+        };
+        let why = first.why;
+        let chosen = scheduler::Next {
+            continuing: why == Why::Continuing,
+            task: scheduler::Task {
+                topic: first.topic,
+                question: first.question,
+                kind: first.kind,
+            },
         };
         let topic_id = &chosen.task.topic;
         let view = self
@@ -305,6 +527,7 @@ impl Session {
             question_id: question.id.clone(),
             prompt_path: question.file.clone(),
             check: check_view(question),
+            why,
             successes: view.successes,
             answers: view.answers,
             passes: PASSES,
@@ -314,7 +537,7 @@ impl Session {
     pub fn submit_answer(&mut self, reply: &Reply, now: u64) -> Result<Outcome, Error> {
         let chosen = self
             .replay
-            .next_question(&self.graph, now, self.retention)?
+            .next_with(&self.graph, now, self.retention, &self.rules)?
             .ok_or_else(|| err("nothing is due and nothing is ready to learn"))?;
         if reply.question_id != chosen.task.question {
             return Err(err("that is not the current question"));
@@ -402,6 +625,10 @@ fn check_view(question: &Question) -> CheckView {
         Check::Input { .. } => CheckView::Input,
         Check::Custom => CheckView::Custom,
     }
+}
+
+fn days(seconds: u64) -> f32 {
+    seconds as f32 / 86_400.0
 }
 
 fn status_of(learned: bool, due: bool, answers: u32, locked: bool) -> Status {
@@ -524,6 +751,97 @@ mod tests {
             "",
             "import Tap from \"@/components/Tap.tsx\"\n\n<Tap />",
         );
+    }
+
+    fn typed(question: &str, text: &str, duration: f64) -> Reply {
+        Reply {
+            question_id: question.into(),
+            revealed: false,
+            text: Some(text.into()),
+            choice: None,
+            score: None,
+            response: None,
+            duration: Some(duration),
+        }
+    }
+
+    #[test]
+    fn a_plan_resolves_to_rules_and_the_session_asks_and_grades_by_them() {
+        let root = std::env::temp_dir().join(format!("para-plan-{}", std::process::id()));
+        write_course(&root);
+        let mut session = open(&root).unwrap();
+        let plan = crate::Plan::parse(
+            "title = \"Signs\"\nmode = \"practice\"\nquestions = [\"early/sign\", \"late/*\"]\nprefer = [\"nope\"]\n",
+        )
+        .unwrap();
+        let (rules, notes) = plan.resolve(session.course());
+        // `late/*` matches questions of a locked topic; `nope` matches nothing, and says so.
+        assert_eq!(rules.topics, Some(["early".to_string(), "late".to_string()].into()));
+        assert_eq!(notes, vec!["`nope` matches no topic of this course".to_string()]);
+        session.set_rules(rules);
+        // Practice asks only the questions in play that are not locked.
+        let queue = session.queue(1_000).unwrap();
+        assert_eq!(
+            queue.iter().map(|item| item.question.as_str()).collect::<Vec<_>>(),
+            vec!["early/sign"]
+        );
+        let step = session.current_step(1_000).unwrap().unwrap();
+        assert_eq!((step.question_id.as_str(), step.why), ("early/sign", Why::Practice));
+        // An answer to the default schedule's question is not this plan's question.
+        assert!(session.submit_answer(&typed("early/sum", "5", 3.0), 1_001).is_err());
+        let outcome = session
+            .submit_answer(
+                &Reply {
+                    choice: Some(1),
+                    text: None,
+                    ..typed("early/sign", "", 4.0)
+                },
+                1_002,
+            )
+            .unwrap();
+        assert_eq!(outcome.passed, Some(true));
+        assert_eq!(session.topic_of("late/use"), Some("late"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stats_count_each_day_from_the_log() {
+        let root = std::env::temp_dir().join(format!("para-stats-{}", std::process::id()));
+        write_course(&root);
+        let mut session = open(&root).unwrap();
+        let day = 86_400;
+        let start = 10 * day;
+        // Yesterday: two answers on `early`. Today: one more after a gap, and a lesson.
+        session
+            .submit_answer(&typed("early/sum", "5", 12.0), start - day + 100)
+            .unwrap();
+        let step = session.current_step(start - day + 200).unwrap().unwrap();
+        let wrong = Reply {
+            choice: Some(0),
+            text: None,
+            ..typed(&step.question_id, "", 2000.0)
+        };
+        session.submit_answer(&wrong, start - day + 200).unwrap();
+        let step = session.current_step(start + 50).unwrap().unwrap();
+        session
+            .submit_answer(&typed(&step.question_id, "5", 8.0), start + 50)
+            .unwrap();
+        session.record_lesson("early", 30.0, start + 60).unwrap();
+        let stats = session.stats(start + 100, start, 7).unwrap();
+        assert_eq!(stats.days.len(), 7);
+        let (today, yesterday) = (&stats.days[0], &stats.days[1]);
+        assert_eq!((today.answers, today.passed, today.lessons), (1, 1, 1));
+        assert_eq!((yesterday.answers, yesterday.passed, yesterday.started), (2, 1, 1));
+        // A miss left open for half an hour counts ten minutes.
+        assert_eq!(yesterday.seconds, 12.0 + 600.0);
+        assert_eq!(today.seconds, 8.0 + 30.0);
+        // Today's answer came more than half a day after the last: a recall after a gap.
+        assert_eq!((today.recalls, today.recalled), (1, 1));
+        assert_eq!(stats.streak, 2);
+        assert_eq!(stats.total, 2);
+        let early = stats.topics.iter().find(|topic| topic.id == "early").unwrap();
+        assert_eq!((early.answers, early.passed), (3, 2));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

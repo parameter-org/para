@@ -4,6 +4,7 @@
 mod commands;
 mod protocol;
 mod settings;
+mod study;
 mod wire;
 
 fn main() {
@@ -28,6 +29,13 @@ fn main() {
             commands::smoke_enabled,
             commands::smoke_report,
             commands::smoke_conformance_course,
+            study::queue_view,
+            study::plan_list,
+            study::use_plan,
+            study::topic_action,
+            study::save_plan,
+            study::plans_folder,
+            study::study_stats,
         ])
         .run(tauri::generate_context!())
         .expect("error while running parameter");

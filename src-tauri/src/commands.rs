@@ -25,6 +25,8 @@ pub struct OpenCourse {
     /// Built modules by course path: each lesson, prompt, snippet, and
     /// component, compiled and linked. Filled once, when the course is built.
     pub modules: BTreeMap<String, String>,
+    /// A topic the learner asked to do next, for as long as the app is open.
+    pub pinned: Option<String>,
 }
 
 #[derive(Default)]
@@ -32,12 +34,15 @@ pub struct Open(pub Mutex<Option<OpenCourse>>);
 
 const UNAVAILABLE: &str = "the open course is not available";
 
-fn with_open<T>(open: &State<Open>, action: impl FnOnce(&mut OpenCourse) -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn with_open<T>(
+    open: &State<Open>,
+    action: impl FnOnce(&mut OpenCourse) -> Result<T, String>,
+) -> Result<T, String> {
     let mut guard = open.0.lock().map_err(|_| UNAVAILABLE)?;
     action(guard.as_mut().ok_or("no course is open")?)
 }
 
-fn now_secs() -> u64 {
+pub(crate) fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs())
@@ -186,10 +191,13 @@ fn open_root(app: &AppHandle, open: &State<Open>, root: &Path) -> Result<Vec<wir
             let version = version_of(app, &root);
             let session = Session::open(course, version, log, writer, retention).map_err(|error| error.to_string())?;
             settings::remember_course(app, Some(&root))?;
-            Some(OpenCourse {
+            let mut opened = OpenCourse {
                 session,
                 modules: BTreeMap::new(),
-            })
+                pinned: None,
+            };
+            crate::study::apply(app, &mut opened)?;
+            Some(opened)
         }
         None => None,
     };
@@ -242,20 +250,30 @@ pub fn course_snapshot(open: State<Open>) -> Result<CourseSnapshot, String> {
 }
 
 #[tauri::command]
-pub fn current_step(open: State<Open>) -> Result<Option<Step>, String> {
+pub fn current_step(app: AppHandle, open: State<Open>) -> Result<Option<Step>, String> {
     with_open(&open, |open| {
         // Another player may have added answers since this one last looked.
         open.session.catch_up().map_err(|e| e.to_string())?;
+        crate::study::apply(&app, open)?;
         open.session.current_step(now_secs()).map_err(|e| e.to_string())
     })
 }
 
 #[tauri::command]
-pub fn submit_answer(reply: Reply, open: State<Open>) -> Result<Outcome, String> {
+pub fn submit_answer(reply: Reply, app: AppHandle, open: State<Open>) -> Result<Outcome, String> {
     with_open(&open, |open| {
-        open.session
+        crate::study::apply(&app, open)?;
+        let outcome = open
+            .session
             .submit_answer(&reply, now_secs())
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        // A pinned topic is done with once it has been answered.
+        let answered = open.session.topic_of(&reply.question_id).map(str::to_string);
+        if outcome.logged && open.pinned.is_some() && open.pinned == answered {
+            open.pinned = None;
+            crate::study::apply(&app, open)?;
+        }
+        Ok(outcome)
     })
 }
 

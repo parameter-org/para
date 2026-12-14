@@ -9,14 +9,18 @@
 //! question. A model never chooses an interval, a prerequisite, or the next
 //! task.
 
+mod plan;
 mod scheduler;
 mod session;
 
+pub use plan::{Plan, matches};
 pub use scheduler::{
-    Answer, Effort, Grade, Graph, Kind, Memory, Next, PASSES, Progress, Replay, Task, TopicSpec, TopicView, graded,
-    next_question, progress,
+    Answer, Effort, Grade, Graph, Kind, Memory, Mode, Next, PASSES, Progress, Queued, Replay, Rules, Task, TopicSpec,
+    TopicView, Why, graded, next_question, progress,
 };
-pub use session::{CheckView, CourseSnapshot, Outcome, Reply, Session, Status, Step, TopicCard};
+pub use session::{
+    CheckView, CourseSnapshot, DayStats, Outcome, QueueItem, Reply, Session, Stats, Status, Step, TopicCard, TopicStats,
+};
 
 use parameter_course::Error;
 

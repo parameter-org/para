@@ -10,4 +10,12 @@ id: string, title: string, status: Status,
  * Days until this topic is due. Zero when it is due now. Null until it
  * is learned.
  */
-dueInDays: number | null, successes: number, answers: number, };
+dueInDays: number | null, 
+/**
+ * The chance of recall now, once the topic has been answered.
+ */
+recall: number | null, successes: number, answers: number, 
+/**
+ * The topic's group: its name up to the last `/`, empty at the top.
+ */
+group: string, };

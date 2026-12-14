@@ -4009,6 +4009,7 @@ name = "para"
 version = "0.1.0"
 dependencies = [
  "http-range",
+ "jiff",
  "para-study",
  "parameter-compiler",
  "parameter-course",
@@ -4033,6 +4034,7 @@ dependencies = [
  "parameter-log",
  "serde",
  "serde_json",
+ "toml",
  "ts-rs",
 ]
 

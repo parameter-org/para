@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use fsrs::{FSRS, FSRSItem, FSRSReview, MemoryState};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use parameter_course::Error;
@@ -181,6 +181,71 @@ pub struct Next {
     pub continuing: bool,
 }
 
+/// How a plan asks questions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Mode {
+    /// The schedule: due reviews, then new topics, as this page describes.
+    #[default]
+    Schedule,
+    /// Every question in play, whether due or not, the one asked longest ago
+    /// first: practice for an exam.
+    Practice,
+}
+
+/// Why a topic is where it is in the queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Why {
+    /// The learner asked for it next.
+    Pinned,
+    /// A topic that was started and is not learned yet.
+    Continuing,
+    /// Learned, and recall has fallen to the target.
+    Due,
+    /// Not started, and every prerequisite is learned.
+    New,
+    /// In play for practice.
+    Practice,
+}
+
+/// What the learner and their plan ask of the scheduler. The default asks
+/// for every topic, on the schedule, with nothing set aside: the next
+/// question is then exactly [`Replay::next_question`]'s.
+#[derive(Debug, Clone, Default)]
+pub struct Rules {
+    pub mode: Mode,
+    /// The topics in play. `None` is every topic.
+    pub topics: Option<BTreeSet<String>>,
+    /// The questions in play, for practice. `None` is every question of the
+    /// topics in play.
+    pub questions: Option<BTreeSet<String>>,
+    /// Topics whose reviews and new questions come before the others'.
+    pub prefer: BTreeSet<String>,
+    /// Topics left out for now: suspended, or skipped until later.
+    pub set_aside: BTreeSet<String>,
+    /// A topic the learner asked to do next.
+    pub pinned: Option<String>,
+    /// How many topics may be started in a day, and when the day began.
+    pub new_per_day: Option<u32>,
+    pub day_start: u64,
+}
+
+/// One place in the queue: a topic, the question it would ask, and why.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Queued {
+    pub topic: String,
+    pub question: String,
+    pub kind: Kind,
+    pub why: Why,
+    /// The chance of recall now, once the topic has been answered.
+    pub recall: Option<f32>,
+    /// When this question was last answered.
+    pub last_asked: Option<u64>,
+}
+
 #[derive(Debug, Clone)]
 struct Topic {
     id: String,
@@ -302,6 +367,10 @@ pub struct Replay {
     states: BTreeMap<String, TopicState>,
     /// The time of the latest answer, and its topic.
     latest: Option<(u64, String)>,
+    /// When each question was last answered.
+    asked: BTreeMap<String, u64>,
+    /// When each topic was first answered.
+    started: BTreeMap<String, u64>,
 }
 
 impl Replay {
@@ -317,6 +386,8 @@ impl Replay {
                 .map(|id| (id.clone(), TopicState::default()))
                 .collect(),
             latest: None,
+            asked: BTreeMap::new(),
+            started: BTreeMap::new(),
         };
         for (_, answer) in ordered {
             replay.apply(graph, answer)?;
@@ -362,6 +433,8 @@ impl Replay {
             }
             state.learned = state.passed.len() >= PASSES as usize;
         }
+        self.asked.insert(answer.question.clone(), answer.at);
+        self.started.entry(topic_id.clone()).or_insert(answer.at);
         match &mut self.latest {
             Some((at, latest)) if latest == topic_id => *at = answer.at,
             latest => *latest = Some((answer.at, topic_id.clone())),
@@ -417,84 +490,192 @@ impl Replay {
     /// The next question to answer. `None` means nothing is ready to teach
     /// and nothing is due.
     pub fn next_question(&self, graph: &Graph, now: u64, target: f32) -> Result<Option<Next>, Error> {
+        self.next_with(graph, now, target, &Rules::default())
+    }
+
+    /// The next question under `rules`: the head of [`Replay::queue`].
+    pub fn next_with(&self, graph: &Graph, now: u64, target: f32, rules: &Rules) -> Result<Option<Next>, Error> {
+        Ok(self
+            .queue(graph, now, target, rules)?
+            .into_iter()
+            .next()
+            .map(|first| Next {
+                continuing: first.why == Why::Continuing,
+                task: Task {
+                    topic: first.topic,
+                    question: first.question,
+                    kind: first.kind,
+                },
+            }))
+    }
+
+    /// Everything the scheduler would ask under `rules`, in the order it
+    /// would ask it, as things stand at `now`. Answering the first changes
+    /// what follows, so the rest is a preview.
+    pub fn queue(&self, graph: &Graph, now: u64, target: f32, rules: &Rules) -> Result<Vec<Queued>, Error> {
         self.check(now, target)?;
         let states = &self.states;
-        if let Some(topic_id) = open_topic(graph, states) {
-            let topic = &graph.topics[topic_id];
-            let state = &states[topic_id];
-            return Ok(Some(Next {
-                task: Task {
-                    topic: topic_id.to_string(),
-                    question: pick_teach(&topic.questions, state.answers, &state.passed),
-                    kind: Kind::Teach,
-                },
-                continuing: true,
-            }));
-        }
-
-        // The topic just answered is the one to set aside.
-        let avoid = self.latest.as_ref().map(|(_, topic)| topic.as_str());
-        let mut candidates = Vec::new();
-        for (id, topic) in &graph.topics {
+        let in_play =
+            |id: &str| rules.topics.as_ref().is_none_or(|topics| topics.contains(id)) && !rules.set_aside.contains(id);
+        let ready = |id: &str| {
+            states[id].learned
+                || graph.topics[id]
+                    .requires
+                    .iter()
+                    .all(|required| states[required].learned)
+        };
+        let item = |id: &str, question: String, why: Why| {
             let state = &states[id];
-            let kind = if state.learned {
-                if !is_due(state, now, target) {
-                    continue;
-                }
-                Kind::Review
-            } else if topic.requires.iter().all(|required| states[required].learned) {
-                Kind::Teach
-            } else {
-                continue;
-            };
-            let question = if state.learned {
+            Queued {
+                topic: id.to_string(),
+                kind: if state.learned { Kind::Review } else { Kind::Teach },
+                recall: state.memory.map(|memory| recall_at(memory, now)),
+                last_asked: self.asked.get(&question).copied(),
+                question,
+                why,
+            }
+        };
+        // The question a topic asks next on the schedule.
+        let scheduled = |id: &str| {
+            let (topic, state) = (&graph.topics[id], &states[id]);
+            if state.learned {
                 pick_question(&topic.questions, state.reviews)
             } else {
                 pick_teach(&topic.questions, state.answers, &state.passed)
+            }
+        };
+        let pinned = rules
+            .pinned
+            .as_deref()
+            .filter(|id| graph.topics.contains_key(*id) && !rules.set_aside.contains(*id) && ready(id));
+        // The topic just answered is the one to set aside.
+        let avoid = self.latest.as_ref().map(|(_, topic)| topic.as_str());
+
+        let mut queue = Vec::new();
+        if rules.mode == Mode::Practice {
+            let mut items: Vec<(Queued, usize)> = Vec::new();
+            for (id, topic) in &graph.topics {
+                if !in_play(id) || !ready(id) {
+                    continue;
+                }
+                for question in &topic.questions {
+                    if rules
+                        .questions
+                        .as_ref()
+                        .is_none_or(|questions| questions.contains(question))
+                    {
+                        items.push((item(id, question.clone(), Why::Practice), topic.order));
+                    }
+                }
+            }
+            // The question asked longest ago first, and among those never
+            // asked, the topic recalled least.
+            items.sort_by(|(left, left_order), (right, right_order)| {
+                left.last_asked
+                    .unwrap_or(0)
+                    .cmp(&right.last_asked.unwrap_or(0))
+                    .then_with(|| left.recall.unwrap_or(-1.0).total_cmp(&right.recall.unwrap_or(-1.0)))
+                    .then_with(|| left_order.cmp(right_order))
+                    .then_with(|| left.question.cmp(&right.question))
+            });
+            queue = items.into_iter().map(|(queued, _)| queued).collect();
+            interleave(&mut queue, avoid);
+            if let Some(id) = pinned
+                && let Some(place) = queue.iter().position(|queued| queued.topic == id)
+            {
+                let mut first = queue.remove(place);
+                first.why = Why::Pinned;
+                queue.insert(0, first);
+            }
+            return Ok(queue);
+        }
+
+        if let Some(id) = pinned {
+            queue.push(item(id, scheduled(id), Why::Pinned));
+        }
+        let open = open_topic(graph, states, |id| in_play(id) && Some(id) != pinned);
+        if let Some(id) = open {
+            queue.push(item(id, scheduled(id), Why::Continuing));
+        }
+        let started_today = self.started.values().filter(|at| **at >= rules.day_start).count() as u32;
+        let mut new_left = rules.new_per_day.map(|limit| limit.saturating_sub(started_today));
+        let mut candidates = Vec::new();
+        for (id, topic) in &graph.topics {
+            if !in_play(id) || Some(id.as_str()) == pinned || Some(id.as_str()) == open {
+                continue;
+            }
+            let state = &states[id];
+            let why = if state.learned {
+                if !is_due(state, now, target) {
+                    continue;
+                }
+                Why::Due
+            } else if ready(id) {
+                Why::New
+            } else {
+                continue;
             };
             candidates.push(Candidate {
                 id: id.clone(),
-                kind,
+                why,
+                preferred: rules.prefer.contains(id),
                 recall: state.memory.map_or(0.0, |memory| recall_at(memory, now)),
                 order: topic.order,
-                question,
             });
         }
-        if candidates.is_empty() {
-            return Ok(None);
-        }
-        if let Some(previous) = avoid
-            && candidates.iter().any(|candidate| candidate.id != previous)
-        {
-            candidates.retain(|candidate| candidate.id != previous);
-        }
         // A due review comes before a new topic, so new topics never outrun
-        // the reviews they leave behind.
+        // the reviews they leave behind. Within each, the learner's preferred
+        // topics come first.
         candidates.sort_by(|left, right| {
-            let reviews_first = |kind: Kind| u8::from(kind == Kind::Teach);
-            reviews_first(left.kind)
-                .cmp(&reviews_first(right.kind))
+            let reviews_first = |why: Why| u8::from(why == Why::New);
+            reviews_first(left.why)
+                .cmp(&reviews_first(right.why))
+                .then_with(|| right.preferred.cmp(&left.preferred))
                 .then_with(|| right.recall.total_cmp(&left.recall))
                 .then_with(|| left.order.cmp(&right.order))
                 .then_with(|| left.id.cmp(&right.id))
         });
-        let chosen = candidates.remove(0);
-        Ok(Some(Next {
-            task: Task {
-                topic: chosen.id,
-                question: chosen.question,
-                kind: chosen.kind,
-            },
-            continuing: false,
-        }))
+        for candidate in candidates {
+            if candidate.why == Why::New {
+                match &mut new_left {
+                    Some(0) => continue,
+                    Some(left) => *left -= 1,
+                    None => {}
+                }
+            }
+            queue.push(item(&candidate.id, scheduled(&candidate.id), candidate.why));
+        }
+        if queue
+            .first()
+            .is_some_and(|first| first.why != Why::Pinned && first.why != Why::Continuing)
+        {
+            interleave(&mut queue, avoid);
+        }
+        Ok(queue)
+    }
+
+    /// How many topics were started since `day_start`.
+    pub fn started_since(&self, day_start: u64) -> u32 {
+        self.started.values().filter(|at| **at >= day_start).count() as u32
+    }
+}
+
+/// The topic just answered does not come straight back while another can:
+/// the first item of another topic moves to the front.
+fn interleave(queue: &mut Vec<Queued>, avoid: Option<&str>) {
+    let Some(avoid) = avoid else { return };
+    if queue.first().is_some_and(|first| first.topic == avoid)
+        && let Some(place) = queue.iter().position(|queued| queued.topic != avoid)
+    {
+        let other = queue.remove(place);
+        queue.insert(0, other);
     }
 }
 
 struct Candidate {
     id: String,
-    /// The question this topic would ask.
-    question: String,
-    kind: Kind,
+    why: Why,
+    preferred: bool,
     recall: f32,
     /// The topic's place in the course.
     order: usize,
@@ -536,12 +717,17 @@ fn is_due(state: &TopicState, now: u64, target: f32) -> bool {
     state.learned && state.memory.is_some_and(|memory| recall_at(memory, now) <= target)
 }
 
-/// A topic that has been started and is not learned yet.
-fn open_topic<'a>(graph: &'a Graph, states: &BTreeMap<String, TopicState>) -> Option<&'a str> {
+/// A topic that has been started and is not learned yet, among those
+/// `allowed`.
+fn open_topic<'a>(
+    graph: &'a Graph,
+    states: &BTreeMap<String, TopicState>,
+    allowed: impl Fn(&str) -> bool,
+) -> Option<&'a str> {
     let mut best: Option<(&str, u32)> = None;
     for (id, topic) in &graph.topics {
         let state = &states[id];
-        if state.learned || state.answers == 0 {
+        if state.learned || state.answers == 0 || !allowed(id) {
             continue;
         }
         if best.is_none_or(|(_, previous)| state.answers >= previous) {
@@ -677,6 +863,171 @@ mod tests {
     }
 
     const DAY: u64 = 86_400;
+
+    /// Three independent topics, `c` requiring `a`, and a log in which `a`
+    /// is learned and `b` is started.
+    fn rules_course() -> (Graph, Vec<Answer>) {
+        let graph = Graph::new(vec![
+            TopicSpec {
+                order: 0,
+                ..topic("a", &[], &["a/1", "a/2"])
+            },
+            TopicSpec {
+                order: 1,
+                ..topic("b", &[], &["b/1"])
+            },
+            TopicSpec {
+                order: 2,
+                ..topic("c", &["a"], &["c/1"])
+            },
+            TopicSpec {
+                order: 3,
+                ..topic("d", &[], &["d/1"])
+            },
+        ])
+        .unwrap();
+        let log = vec![
+            graded(DAY, "a/1", Grade::Good),
+            graded(DAY + 60, "a/2", Grade::Good),
+            graded(DAY + 120, "a/1", Grade::Good),
+            graded(DAY + 180, "b/1", Grade::Good),
+        ];
+        (graph, log)
+    }
+
+    fn topics_of(queue: &[Queued]) -> Vec<(&str, Why)> {
+        queue.iter().map(|queued| (queued.topic.as_str(), queued.why)).collect()
+    }
+
+    #[test]
+    fn the_default_rules_queue_starts_with_the_next_question() {
+        let (graph, log) = rules_course();
+        let replay = Replay::new(&graph, &log).unwrap();
+        let now = 400 * DAY;
+        let queue = replay.queue(&graph, now, 0.9, &Rules::default()).unwrap();
+        // The started topic first, then the due review, then new topics in course order.
+        assert_eq!(
+            topics_of(&queue),
+            vec![
+                ("b", Why::Continuing),
+                ("a", Why::Due),
+                ("c", Why::New),
+                ("d", Why::New)
+            ]
+        );
+        let next = replay.next_question(&graph, now, 0.9).unwrap().unwrap();
+        assert_eq!(next.task.topic, "b");
+        assert!(next.continuing);
+    }
+
+    #[test]
+    fn a_plan_keeps_to_its_topics_and_leaves_set_aside_ones_out() {
+        let (graph, log) = rules_course();
+        let replay = Replay::new(&graph, &log).unwrap();
+        let rules = Rules {
+            topics: Some(["a".to_string(), "c".to_string(), "d".to_string()].into()),
+            set_aside: ["d".to_string()].into(),
+            ..Rules::default()
+        };
+        // The started topic `b` is out of play, so it does not hold the queue.
+        let queue = replay.queue(&graph, 400 * DAY, 0.9, &rules).unwrap();
+        assert_eq!(topics_of(&queue), vec![("a", Why::Due), ("c", Why::New)]);
+    }
+
+    #[test]
+    fn a_pinned_topic_comes_first_and_a_locked_one_cannot_be_pinned() {
+        let (graph, log) = rules_course();
+        let replay = Replay::new(&graph, &log).unwrap();
+        let pinned = |id: &str| Rules {
+            pinned: Some(id.into()),
+            ..Rules::default()
+        };
+        let queue = replay.queue(&graph, 2 * DAY, 0.9, &pinned("d")).unwrap();
+        assert_eq!(queue[0].topic, "d");
+        assert_eq!(queue[0].why, Why::Pinned);
+        assert_eq!(queue[1].why, Why::Continuing);
+        // A learned topic that is not due can be pinned: an early review.
+        assert_eq!(
+            replay.queue(&graph, 2 * DAY, 0.9, &pinned("a")).unwrap()[0].kind,
+            Kind::Review
+        );
+        let locked = Graph::new(vec![topic("x", &[], &["x/1"]), topic("y", &["x"], &["y/1"])]).unwrap();
+        let fresh = Replay::new(&locked, &[]).unwrap();
+        assert_eq!(fresh.queue(&locked, DAY, 0.9, &pinned("y")).unwrap()[0].topic, "x");
+    }
+
+    #[test]
+    fn preferred_topics_lead_within_reviews_and_within_new_topics() {
+        let (graph, log) = rules_course();
+        let replay = Replay::new(&graph, &log).unwrap();
+        let rules = Rules {
+            prefer: ["d".to_string()].into(),
+            ..Rules::default()
+        };
+        let queue = replay.queue(&graph, 400 * DAY, 0.9, &rules).unwrap();
+        // A preferred new topic still waits for due reviews.
+        assert_eq!(
+            topics_of(&queue),
+            vec![
+                ("b", Why::Continuing),
+                ("a", Why::Due),
+                ("d", Why::New),
+                ("c", Why::New)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_new_topic_limit_counts_the_topics_started_today() {
+        let (graph, log) = rules_course();
+        let replay = Replay::new(&graph, &log).unwrap();
+        let limit = |n: u32, day_start: u64| Rules {
+            new_per_day: Some(n),
+            day_start,
+            ..Rules::default()
+        };
+        // `a` and `b` were both started on day one: a limit of two leaves no new topic that day.
+        let today = replay.queue(&graph, DAY + 300, 0.9, &limit(2, DAY)).unwrap();
+        assert!(today.iter().all(|queued| queued.why != Why::New), "{today:?}");
+        // The next day, one new topic is let in.
+        let tomorrow = replay.queue(&graph, 2 * DAY, 0.9, &limit(1, 2 * DAY)).unwrap();
+        assert_eq!(tomorrow.iter().filter(|queued| queued.why == Why::New).count(), 1);
+        assert_eq!(replay.started_since(DAY), 2);
+    }
+
+    #[test]
+    fn practice_asks_every_question_in_play_the_longest_ago_first() {
+        let (graph, log) = rules_course();
+        let replay = Replay::new(&graph, &log).unwrap();
+        let rules = Rules {
+            mode: Mode::Practice,
+            topics: Some(["a".to_string(), "b".to_string(), "c".to_string()].into()),
+            ..Rules::default()
+        };
+        let queue = replay.queue(&graph, 2 * DAY, 0.9, &rules).unwrap();
+        let questions: Vec<&str> = queue.iter().map(|queued| queued.question.as_str()).collect();
+        // `c/1` was never asked; then `a/2`, `a/1`, `b/1` by when they were last answered.
+        assert_eq!(questions, vec!["c/1", "a/2", "a/1", "b/1"]);
+        assert!(queue.iter().all(|queued| queued.why == Why::Practice));
+        // A fixed set of questions.
+        let set = Rules {
+            questions: Some(["a/1".to_string(), "b/1".to_string()].into()),
+            ..rules.clone()
+        };
+        let queue = replay.queue(&graph, 2 * DAY, 0.9, &set).unwrap();
+        assert_eq!(
+            queue.iter().map(|queued| queued.question.as_str()).collect::<Vec<_>>(),
+            vec!["a/1", "b/1"]
+        );
+        // A locked topic is never practised: that would teach it before what it requires.
+        let locked = Graph::new(vec![topic("x", &[], &["x/1"]), topic("y", &["x"], &["y/1"])]).unwrap();
+        let fresh = Replay::new(&locked, &[]).unwrap();
+        let all = Rules {
+            mode: Mode::Practice,
+            ..Rules::default()
+        };
+        assert_eq!(fresh.queue(&locked, DAY, 0.9, &all).unwrap().len(), 1);
+    }
 
     fn topic(id: &str, requires: &[&str], questions: &[&str]) -> TopicSpec {
         TopicSpec {

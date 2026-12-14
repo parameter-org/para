@@ -18,6 +18,7 @@ const STAGE = "parameter-smoke-stage";
 /** Render each lesson of the conformance course off screen, and say what its checks found. */
 async function conformance(lines: string[]): Promise<void> {
   // The course is open once its first card is on screen.
+  await startSession();
   await until(() => current(".paper p, .prompt p"), "the conformance course's first card");
   const host = document.createElement("div");
   host.style.cssText = "position: absolute; left: -10000px; top: 0; width: 600px";
@@ -71,6 +72,70 @@ async function until<T>(read: () => T | null | undefined | false, label: string)
 }
 
 const current = (selector: string) => document.querySelector<HTMLElement>(`.card:not([inert]) ${selector}`);
+
+/** From Today, start a session; a session already on screen is left as it is. */
+async function startSession(): Promise<void> {
+  const start = await until(
+    () => document.querySelector<HTMLButtonElement>("[data-start]") ?? current(".paper p, .prompt p"),
+    "Today or the first card",
+  );
+  if (start instanceof HTMLButtonElement) start.click();
+}
+
+/** Go to a place on the rail and wait until `ready` finds what it shows. */
+async function visit<T>(place: string, ready: () => T | null | undefined | false): Promise<T> {
+  const button = document.querySelector<HTMLButtonElement>(`.rail [data-place="${place}"]`);
+  if (!button) throw new Error(`the rail has no ${place}`);
+  button.click();
+  return until(ready, `the ${place} view`);
+}
+
+/** Each place beside the session shows what it is for, and a plan can be chosen and left. */
+async function places(lines: string[]): Promise<void> {
+  const rows = await visit("queue", () => {
+    const found = document.querySelectorAll(".view .rows .row");
+    return found.length ? found : null;
+  });
+  lines.push(`queue: ${rows.length} rows, first ${rows[0].querySelector(".badge")?.textContent}`);
+  const topics = await visit("topics", () => {
+    const found = document.querySelectorAll(".topic-row");
+    return found.length ? found : null;
+  });
+  lines.push(`topics: ${topics.length} rows`);
+  // Practising one topic is a plan: the session then says so.
+  const practise = [...document.querySelectorAll<HTMLButtonElement>(".topic-row button")].find(
+    (button) => button.textContent === "Practise",
+  );
+  if (!practise) throw new Error("no topic offers practice");
+  practise.click();
+  const strip = await until(
+    () =>
+      document.querySelector(".study-strip .label")?.textContent?.startsWith("Practise") &&
+      document.querySelector(".study-strip .label"),
+    "a session by the practice plan",
+  );
+  lines.push(`a topic's practice plan studied by: ${strip.textContent}`);
+  const cards = await visit("plans", () => {
+    const found = document.querySelectorAll(".plan-card");
+    return found.length > 1 ? found : null;
+  });
+  lines.push(`plans: ${cards.length} cards`);
+  // Back to the whole course.
+  const whole = cards[0].querySelector<HTMLButtonElement>(".plan-buttons button");
+  if (whole?.textContent !== "Study by this") throw new Error("the whole course cannot be chosen again");
+  whole.click();
+  await until(
+    () => document.querySelector(".plan-card.on")?.querySelector("h2")?.textContent === "The whole course",
+    "the whole course chosen",
+  );
+  const tiles = await visit("stats", () => {
+    const found = document.querySelectorAll(".view .tile");
+    return found.length ? found : null;
+  });
+  const answered = [...tiles].find((tile) => tile.querySelector(".tile-label")?.textContent?.startsWith("answers,"));
+  lines.push(`stats: ${tiles.length} tiles, ${answered?.querySelector(".tile-value")?.textContent} answers`);
+  await visit("today", () => document.querySelector("[data-start]"));
+}
 // Cancelable, as a real key press is, so that a handler can take it. Returns false when
 // one did, with `preventDefault()`.
 const press = (key: string) =>
@@ -88,10 +153,20 @@ export async function smoke(): Promise<void> {
       return;
     }
     const first = await until(
-      () => current(".paper p, .prompt p") ?? document.querySelector<HTMLElement>(".courses button"),
-      "the chooser or the first card",
+      () =>
+        document.querySelector<HTMLElement>("[data-start]") ??
+        current(".paper p, .prompt p") ??
+        document.querySelector<HTMLElement>(".courses button"),
+      "the chooser, Today, or the first card",
     );
-    if (first instanceof HTMLButtonElement) {
+    if (first.matches("[data-start]")) {
+      const tiles = [...document.querySelectorAll(".today .tile")].map(
+        (tile) => `${tile.querySelector(".tile-value")?.textContent} ${tile.querySelector(".tile-label")?.textContent}`,
+      );
+      lines.push(`today: ${tiles.join(", ")}`);
+      first.click();
+      await until(() => current(".paper p, .prompt p"), "the first card");
+    } else if (first instanceof HTMLButtonElement) {
       // Choosing a course opens it and reloads the page. The check starts again there.
       const intervals = [...document.querySelectorAll<HTMLButtonElement>(".courses button")].find((button) =>
         button.textContent?.includes("Intervals"),
@@ -214,6 +289,8 @@ export async function smoke(): Promise<void> {
     const sheet = document.querySelector<HTMLStyleElement>('style[data-course="src/components/NameIt.css"]');
     if (!sheet?.textContent?.includes(".name-it")) throw new Error("the stylesheet of NameIt is not on the page");
     lines.push("a course stylesheet is on the page");
+
+    await places(lines);
 
     // A link to a file must not move the window away from the app.
     const link = document.createElement("a");
