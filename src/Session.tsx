@@ -210,7 +210,7 @@ export function Session({ topics, onLogged }: SessionProps) {
       }
       if (card.kind !== "ask" || card.phase === "result") return;
       if (card.step.check.kind === "choice") {
-        const choice = choiceForKey(event.key, card.step.check.options);
+        const choice = choiceForKey(event.key, card.step.check.options.length);
         if (choice == null) return;
         event.preventDefault();
         void send(card.id, { choice });

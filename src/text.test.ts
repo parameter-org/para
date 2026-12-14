@@ -10,11 +10,10 @@ test("a wait is said roughly", () => {
   expect(dueIn(90)).toBe("in about 3 months");
 });
 
-test("a digit picks an option by its place, and a letter by its text", () => {
-  expect(choiceForKey("2", ["F", "G", "B"])).toBe(1);
-  expect(choiceForKey("g", ["F", "G", "B"])).toBe(1);
-  expect(choiceForKey("4", ["F", "G", "B"])).toBeNull();
-  // The printed number wins over an option whose text is that digit.
-  expect(choiceForKey("1", ["2", "1"])).toBe(0);
-  expect(choiceForKey("Enter", ["F", "G"])).toBeNull();
+test("a digit picks an option by its place", () => {
+  expect(choiceForKey("2", 3)).toBe(1);
+  expect(choiceForKey("4", 3)).toBeNull();
+  expect(choiceForKey("0", 3)).toBeNull();
+  expect(choiceForKey("g", 3)).toBeNull();
+  expect(choiceForKey("Enter", 2)).toBeNull();
 });

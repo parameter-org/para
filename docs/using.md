@@ -29,7 +29,7 @@ When nothing is ready to teach and nothing is due, the session is empty. Come ba
 | Key | Does |
 | --- | --- |
 | Enter | Moves on from a lesson or a verdict. Checks a typed answer. |
-| 1 to 9 | Picks the option in that place. An option that is one letter, such as `G`, also answers to that letter. |
+| 1 to 9 | Picks the option in that place. |
 | Tab, then arrows | Moves between the options without picking one. Enter or Space picks the one in focus. |
 | Cmd or Ctrl with L | Opens or closes the lesson above a question. |
 
