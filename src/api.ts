@@ -1,18 +1,18 @@
-// The commands of the app's own process. A course is opened once, and every command
-// after that works on the open course.
+// The commands of the app's own process. It holds every course of the person's library
+// open at once, and asks from all of them.
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
-  CourseSnapshot,
-  Diagnostic,
+  CourseEntry,
+  CourseStats,
+  CourseStep,
+  CourseView,
   Example,
   Outcome,
   PlanDraft,
   PlanSummary,
   QueueView,
   Reply,
-  Stats,
-  Step,
 } from "./types";
 
 export function explain(error: unknown): string {
@@ -30,67 +30,65 @@ export function listExamples(): Promise<Example[]> {
   return invoke<Example[]>("list_examples");
 }
 
-/** Open a course that ships with the app. Returns what the pass over it found. */
-export function openExample(name: string): Promise<Diagnostic[]> {
-  return invoke<Diagnostic[]>("open_example", { name });
+/** Open and build every course of the library, and list them with what was found in each. */
+export function libraryOpen(): Promise<CourseEntry[]> {
+  return invoke<CourseEntry[]>("library_open");
 }
 
-/** Open the course in a folder. Returns what the pass over it found. */
-export function openCourse(path: string): Promise<Diagnostic[]> {
-  return invoke<Diagnostic[]>("open_course", { path });
+/** Add the course in a folder to the library. Its entry says why when it cannot be added. */
+export function libraryAdd(path: string): Promise<CourseEntry> {
+  return invoke<CourseEntry>("library_add", { path });
 }
 
-/** Open the course that was open last. Null when there is none. */
-export function reopenCourse(): Promise<Diagnostic[] | null> {
-  return invoke<Diagnostic[] | null>("reopen_course");
+/** Add a course that ships with the app to the library. */
+export function libraryAddExample(name: string): Promise<CourseEntry> {
+  return invoke<CourseEntry>("library_add_example", { name });
 }
 
-export function closeCourse(): Promise<void> {
-  return invoke<void>("close_course");
+/** Take a course out of the library. Its answers stay in the log. */
+export function libraryRemove(id: string, root: string | null): Promise<void> {
+  return invoke<void>("library_remove", { id, root });
 }
 
-export function loadCourse(): Promise<CourseSnapshot> {
-  return invoke<CourseSnapshot>("course_snapshot");
+/** Every open course, with each topic and where it stands. */
+export function librarySnapshots(): Promise<CourseView[]> {
+  return invoke<CourseView[]>("library_snapshots");
 }
 
-export function loadStep(): Promise<Step | null> {
-  return invoke<Step | null>("current_step");
+/** The person's next question, from whichever course it is. */
+export function loadStep(): Promise<CourseStep | null> {
+  return invoke<CourseStep | null>("current_step");
 }
 
-export function submitAnswer(reply: Reply): Promise<Outcome> {
-  return invoke<Outcome>("submit_answer", { reply });
+export function submitAnswer(course: string, reply: Reply): Promise<Outcome> {
+  return invoke<Outcome>("submit_answer", { course, reply });
 }
 
 /** Record that the lesson of `topic` was shown for `duration` seconds, when the learner leaves it. */
-export function recordLesson(topic: string, duration: number): Promise<void> {
-  return invoke<void>("record_lesson", { topic, duration });
+export function recordLesson(course: string, topic: string, duration: number): Promise<void> {
+  return invoke<void>("record_lesson", { course, topic, duration });
 }
 
-/** Build the open course in the app's process. Returns every file that did not build. */
-export function courseBuild(): Promise<Diagnostic[]> {
-  return invoke<Diagnostic[]>("course_build");
-}
-
-/** The queue: everything the scheduler would ask next, in order, and what is set aside. */
+/** The person's queue: everything they would be asked next, across courses, and what is set aside. */
 export function queueView(): Promise<QueueView> {
   return invoke<QueueView>("queue_view");
 }
 
-/** Every plan for the open course: the course's own, then the learner's. */
+/** Every plan: each course's own, then the learner's. */
 export function planList(): Promise<PlanSummary[]> {
   return invoke<PlanSummary[]>("plan_list");
 }
 
-/** Study by a plan, or by the whole course when `id` is null. */
+/** Study by a plan, or by every course when `id` is null. */
 export function studyBy(id: string | null): Promise<void> {
   return invoke<void>("use_plan", { id });
 }
 
 export type TopicAction = "pin" | "unpin" | "skip" | "unskip" | "suspend" | "unsuspend" | "prefer" | "unprefer";
 
-/** Change where a topic stands in the queue. */
-export function topicAction(topic: string, action: TopicAction): Promise<void> {
-  return invoke<void>("topic_action", { topic, action });
+/** Change where a topic of a course stands in the queue. */
+export function topicAction(course: string, topic: string, action: TopicAction): Promise<void> {
+  return invoke<void>("topic_action", { course, topic, action });
 }
 
 /** Write a new plan of the learner's and study by it. Returns its id. */
@@ -103,9 +101,9 @@ export function plansFolder(): Promise<string> {
   return invoke<string>("plans_folder");
 }
 
-/** The learner's numbers for the open course over the last `days` days. */
-export function studyStats(days: number): Promise<Stats> {
-  return invoke<Stats>("study_stats", { days });
+/** The learner's numbers for each course over the last `days` days. */
+export function studyStats(days: number): Promise<CourseStats[]> {
+  return invoke<CourseStats[]>("study_stats", { days });
 }
 
 export function smokeEnabled(): Promise<boolean> {

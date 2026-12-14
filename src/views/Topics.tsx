@@ -1,10 +1,11 @@
-// Topics: every topic of the course, grouped as its folders group them, with where each
-// stands, and a way to practise it, ask it next, prefer it, or set it aside.
+// Topics: every topic of every course, grouped by course and then as its folders group
+// them, with where each stands, and a way to practise it, ask it next, prefer it, or set
+// it aside.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { studyBy } from "../api";
-import type { CourseSnapshot, QueueView, Status, TopicCard } from "../types";
-import { Meter, recallText, TopicActions, until } from "./shared";
+import type { CourseView, QueueView, Status, TopicCard } from "../types";
+import { CoursePicker, holds, Meter, recallText, TopicActions, until } from "./shared";
 
 type Filter = "all" | Status | "aside";
 
@@ -27,42 +28,45 @@ const STATUS: Record<Status, string> = {
 };
 
 export function Topics({
-  course,
+  courses,
   queue,
   onChanged,
   onPractise,
 }: {
-  course: CourseSnapshot;
+  courses: CourseView[];
   queue: QueueView | null;
   onChanged: () => void;
   onPractise: () => void;
 }) {
+  const [course, setCourse] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
-  const preferred = new Set(queue?.prefer ?? []);
-  const aside = new Map((queue?.setAside ?? []).map((item) => [item.topic, item.why]));
-
-  const shown = course.topics.filter((topic) => {
-    if (filter === "aside" ? !aside.has(topic.id) : filter !== "all" && topic.status !== filter) return false;
+  const asideOf = (id: string, topic: string) =>
+    queue?.setAside.find((item) => item.course === id && item.topic === topic)?.why ?? null;
+  const shownCourses = courses.filter((one) => course == null || one.id === course);
+  const keep = (one: CourseView, topic: TopicCard) => {
+    if (filter === "aside" ? !asideOf(one.id, topic.id) : filter !== "all" && topic.status !== filter) return false;
     const words = search.trim().toLowerCase();
     return !words || topic.title.toLowerCase().includes(words) || topic.id.includes(words);
-  });
-  const groups = useMemo(() => {
-    const byGroup = new Map<string, TopicCard[]>();
-    for (const topic of shown) byGroup.set(topic.group, [...(byGroup.get(topic.group) ?? []), topic]);
-    return [...byGroup].sort(([left], [right]) => left.localeCompare(right));
-  }, [shown]);
+  };
   const count = (status: Filter) =>
-    status === "all"
-      ? course.topics.length
-      : status === "aside"
-        ? aside.size
-        : course.topics.filter((topic) => topic.status === status).length;
+    shownCourses.reduce(
+      (total, one) =>
+        total +
+        one.topics.filter((topic) =>
+          status === "all" ? true : status === "aside" ? asideOf(one.id, topic.id) : topic.status === status,
+        ).length,
+      0,
+    );
+  let any = false;
 
   return (
     <div className="view">
       <div className="work wide">
         <h1 className="prompt">Topics</h1>
+        <div className="toolbar">
+          <CoursePicker courses={courses} value={course} onChange={setCourse} />
+        </div>
         <div className="toolbar">
           <div className="segmented" role="tablist" aria-label="Show">
             {FILTERS.map(([value, label]) => (
@@ -87,55 +91,77 @@ export function Topics({
           />
         </div>
 
-        {groups.map(([group, topics]) => (
-          <section key={group} className="panel">
-            <header className="panel-head">
-              <h2>{group ? group.split("/").map(words).join(" › ") : "Topics"}</h2>
-              <span className="label">{topics.length}</span>
-            </header>
-            <ul className="rows">
-              {topics.map((topic) => (
-                <li key={topic.id} className="row topic-row">
-                  <span className={`badge status-${topic.status}`}>{STATUS[topic.status]}</span>
-                  <span className="row-title">
-                    {preferred.has(topic.id) ? <span title="Priority">★ </span> : null}
-                    {topic.title}
-                  </span>
-                  <span className="row-meta wide">
-                    <Meter value={topic.recall} label={`recall ${recallText(topic.recall)}`} />
-                    {topic.recall != null ? recallText(topic.recall) : "–"}
-                    {topic.dueInDays != null ? ` · due ${until(topic.dueInDays)}` : ""}
-                    {` · ${topic.answers} answered`}
-                  </span>
-                  <span className="row-actions">
-                    {topic.status !== "locked" && !aside.has(topic.id) ? (
-                      <button
-                        type="button"
-                        className="chip"
-                        title="Practise only this topic"
-                        onClick={() => studyBy(`topic/${topic.id}`).then(onPractise, onChanged)}
-                      >
-                        Practise
-                      </button>
-                    ) : null}
-                  </span>
-                  {topic.status !== "locked" ? (
-                    <TopicActions
-                      topic={topic.id}
-                      preferred={preferred.has(topic.id)}
-                      pinned={queue?.pinned === topic.id}
-                      aside={aside.get(topic.id) ?? null}
-                      onDone={onChanged}
-                    />
-                  ) : (
-                    <span className="row-actions quiet-note">Needs what it requires first</span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        {!groups.length ? <p className="quiet">No topic matches.</p> : null}
+        {shownCourses.map((one) => {
+          const groups = new Map<string, TopicCard[]>();
+          for (const topic of one.topics.filter((topic) => keep(one, topic))) {
+            groups.set(topic.group, [...(groups.get(topic.group) ?? []), topic]);
+          }
+          if (!groups.size) return null;
+          any = true;
+          return (
+            <div key={one.id} className="course-block">
+              {courses.length > 1 ? <h2 className="course-heading">{one.title}</h2> : null}
+              {[...groups]
+                .sort(([left], [right]) => left.localeCompare(right))
+                .map(([group, topics]) => (
+                  <section key={group} className="panel">
+                    <header className="panel-head">
+                      <h2>{group ? group.split("/").map(words).join(" › ") : "Topics"}</h2>
+                      <span className="label">{topics.length}</span>
+                    </header>
+                    <ul className="rows">
+                      {topics.map((topic) => {
+                        const aside = asideOf(one.id, topic.id);
+                        const preferred = holds(queue?.prefer, one.id, topic.id);
+                        return (
+                          <li key={topic.id} className="row topic-row">
+                            <span className={`badge status-${topic.status}`}>{STATUS[topic.status]}</span>
+                            <span className="row-title">
+                              {preferred ? <span title="Priority">★ </span> : null}
+                              {topic.title}
+                            </span>
+                            <span className="row-meta wide">
+                              <Meter value={topic.recall} label={`recall ${recallText(topic.recall)}`} />
+                              {topic.recall != null ? recallText(topic.recall) : "–"}
+                              {topic.dueInDays != null ? ` · due ${until(topic.dueInDays)}` : ""}
+                              {` · ${topic.answers} answered`}
+                            </span>
+                            {topic.status !== "locked" ? (
+                              <>
+                                {!aside ? (
+                                  <span className="row-actions">
+                                    <button
+                                      type="button"
+                                      className="chip"
+                                      title="Practise only this topic"
+                                      onClick={() => studyBy(`topic/${one.id}/${topic.id}`).then(onPractise, onChanged)}
+                                    >
+                                      Practise
+                                    </button>
+                                  </span>
+                                ) : null}
+                                <TopicActions
+                                  course={one.id}
+                                  topic={topic.id}
+                                  preferred={preferred}
+                                  pinned={holds(queue?.pinned ? [queue.pinned] : [], one.id, topic.id)}
+                                  aside={aside}
+                                  onDone={onChanged}
+                                />
+                              </>
+                            ) : (
+                              <span className="row-actions quiet-note">Needs what it requires first</span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+            </div>
+          );
+        })}
+        {!any ? <p className="quiet">No topic matches.</p> : null}
       </div>
     </div>
   );

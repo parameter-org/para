@@ -2,13 +2,19 @@
 // of the same name by `cargo test`, into `src/bindings`.
 
 export type { CheckView } from "./bindings/CheckView";
+export type { CourseEntry } from "./bindings/CourseEntry";
 export type { CourseSnapshot } from "./bindings/CourseSnapshot";
+export type { CourseStats } from "./bindings/CourseStats";
+export type { CourseStep } from "./bindings/CourseStep";
+export type { CourseTopic } from "./bindings/CourseTopic";
+export type { CourseView } from "./bindings/CourseView";
 export type { DayStats } from "./bindings/DayStats";
 export type { Diagnostic } from "./bindings/Diagnostic";
 export type { Example } from "./bindings/Example";
 export type { Kind } from "./bindings/Kind";
 export type { Mode } from "./bindings/Mode";
 export type { Outcome } from "./bindings/Outcome";
+export type { PersonItem } from "./bindings/PersonItem";
 export type { PlanDraft } from "./bindings/PlanDraft";
 export type { PlanSummary } from "./bindings/PlanSummary";
 export type { QueueItem } from "./bindings/QueueItem";

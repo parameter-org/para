@@ -7,19 +7,20 @@ import { courseUrl } from "./course";
 
 type Body = React.ComponentType<{ components?: Record<string, unknown> }>;
 
-// One lazy component for each body, so a body that is opened again does not wait.
+// One lazy component for each body, by its address, so a body that is opened again does not wait.
 const bodies = new Map<string, React.LazyExoticComponent<Body>>();
 
-function bodyAt(path: string): React.LazyExoticComponent<Body> {
-  let body = bodies.get(path);
+function bodyAt(course: string, path: string): React.LazyExoticComponent<Body> {
+  const url = courseUrl(course, path);
+  let body = bodies.get(url);
   if (!body) {
     body = React.lazy(async () => {
-      const module = (await import(/* @vite-ignore */ courseUrl(path))) as { default?: unknown };
+      const module = (await import(/* @vite-ignore */ url)) as { default?: unknown };
       performance.mark("parameter:shown");
       if (typeof module.default !== "function") throw new Error("it is not something that can be shown");
       return { default: module.default as Body };
     });
-    bodies.set(path, body);
+    bodies.set(url, body);
   }
   return body;
 }
@@ -40,11 +41,11 @@ class Boundary extends React.Component<{ path: string; children: React.ReactNode
   }
 }
 
-/** One lesson or prompt of the open course. `path` is the course path of its file. */
-export const CourseContent = React.memo(function CourseContent({ path }: { path: string }) {
-  const Body = bodyAt(path);
+/** One lesson or prompt of a course. `path` is the course path of its file. */
+export const CourseContent = React.memo(function CourseContent({ course, path }: { course: string; path: string }) {
+  const Body = bodyAt(course, path);
   return (
-    <Boundary key={path} path={path}>
+    <Boundary key={`${course}/${path}`} path={path}>
       <React.Suspense fallback={null}>
         <Body />
       </React.Suspense>

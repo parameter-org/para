@@ -2,20 +2,20 @@
 // the screen, so all of it can be tested.
 
 import { dueIn } from "./text";
-import type { Outcome, Step, TopicCard } from "./types";
+import type { CourseStep, Outcome, TopicCard } from "./types";
 
 type Phase = "ask" | "revealed" | "result";
 
 interface LessonCard {
   id: string;
   kind: "lesson";
-  step: Step;
+  step: CourseStep;
 }
 
 export interface AskCard {
   id: string;
   kind: "ask";
-  step: Step;
+  step: CourseStep;
   phase: Phase;
   text: string;
   /** The place of the option picked, from 0. */
@@ -43,7 +43,7 @@ const uid = () => {
 };
 
 /** The cards for the scheduler's next piece: a lesson when the topic is new, then the question. */
-export function cardsFor(next: Step | null): Card[] {
+export function cardsFor(next: CourseStep | null): Card[] {
   if (!next) return [{ id: uid(), kind: "empty" }];
   const ask: AskCard = {
     id: uid(),

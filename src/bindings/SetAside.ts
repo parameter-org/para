@@ -3,7 +3,7 @@
 /**
  * A topic left out of the queue, and why.
  */
-export type SetAside = { topic: string, title: string, 
+export type SetAside = { course: string, courseTitle: string, topic: string, title: string, 
 /**
  * `suspended`, or `skipped` until `until`, in Unix seconds.
  */

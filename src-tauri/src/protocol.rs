@@ -1,6 +1,7 @@
-//! The `course` scheme: how the page loads the open course.
+//! The `course` scheme: how the page loads the courses of the library.
 //!
-//! Every file of the open course has an address, `course://localhost/<path>`.
+//! Every file of an open course has an address, `course://localhost/<id>/<path>`,
+//! under the course's id, so two courses' files never share one.
 //! A lesson, a prompt, a snippet, a component, a stylesheet, and a data file
 //! are served as JavaScript modules, built when the course was opened. An image, a sound, or a video
 //! is served as itself, in ranges when the page asks for a range, which is
@@ -39,10 +40,15 @@ fn reply(status: StatusCode, content_type: &str, body: Vec<u8>) -> Response<Vec<
         .unwrap_or_default()
 }
 
-fn course(app: &AppHandle, path: &str, request: &Request<Vec<u8>>) -> Result<Response<Vec<u8>>, String> {
+fn course(app: &AppHandle, address: &str, request: &Request<Vec<u8>>) -> Result<Response<Vec<u8>>, String> {
+    let (id, path) = address.split_once('/').ok_or("an address names a course and a file")?;
     let open = app.state::<Open>();
-    let open = open.0.lock().map_err(|_| "the open course is not available")?;
-    let opened = open.as_ref().ok_or("no course is open")?;
+    let library = open.0.lock().map_err(|_| "the library is not available")?;
+    let opened = library
+        .courses
+        .iter()
+        .find(|course| course.id == id)
+        .ok_or_else(|| format!("no course `{id}` is open"))?;
     match kind_of(path) {
         Some(FileKind::Mdx | FileKind::Script | FileKind::Style | FileKind::Data) => {
             let code = opened

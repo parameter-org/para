@@ -4,7 +4,15 @@ import type { Mode } from "./Mode";
 /**
  * A new plan, as the page writes it.
  */
-export type PlanDraft = { title: string, description: string, mode: Mode, topics: Array<string>, prefer: Array<string>, newPerDay: number | null, 
+export type PlanDraft = { title: string, description: string, 
+/**
+ * The course it is for, by id, or none for every course.
+ */
+course: string | null, mode: Mode, 
+/**
+ * Topics of that course. Empty is every topic.
+ */
+topics: Array<string>, prefer: Array<string>, newPerDay: number | null, 
 /**
  * `YYYY-MM-DD`.
  */

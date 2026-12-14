@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
 import { type AskCard, cardsFor, progressOf, scheduleNote, verdict } from "./cards";
-import type { Outcome, Step, TopicCard } from "./types";
+import type { CourseStep, Outcome, TopicCard } from "./types";
 
-const step: Step = {
+const step: CourseStep = {
+  course: "abc123",
+  courseTitle: "Intervals",
   kind: "teach",
   showLesson: true,
   hasLesson: true,
@@ -32,7 +34,7 @@ const topics: TopicCard[] = [
   { id: "octave", title: "The octave", status: "due", dueInDays: 0, recall: 0.89, successes: 3, answers: 3, group: "" },
 ];
 
-function answered(over: Partial<Step>, outcome: Partial<Outcome>): AskCard {
+function answered(over: Partial<CourseStep>, outcome: Partial<Outcome>): AskCard {
   const [card] = cardsFor({ ...step, showLesson: false, ...over });
   if (card.kind !== "ask") throw new Error("expected a question");
   const full: Outcome = { logged: true, score: 1, passed: true, correct: true, answer: null, ...outcome };

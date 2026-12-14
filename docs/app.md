@@ -60,25 +60,28 @@ A graded reply adds one answer to the log, as [the log's specification](https://
 | Command | Does |
 | --- | --- |
 | `list_examples` | The courses that ship with the app. |
-| `open_example`, `open_course`, `reopen_course` | Open a course, as above. Each returns what the pass found. |
-| `close_course` | Forgets the open course. |
-| `course_snapshot` | The course's title and a [label](./using.md#topic-labels) for each topic. |
-| `course_build` | Builds the open course. |
-| `current_step`, `submit_answer` | A step and a reply. |
-| `record_lesson` | A lesson the learner has left, and how long it was shown. |
-| `queue_view` | The queue under the rules in force, what is set aside, and the plan studied by. |
-| `plan_list`, `use_plan`, `save_plan`, `plans_folder` | The plans for the open course, choosing one, writing a new one of the learner's, and where theirs are kept. [Plans](./plans.md). |
-| `topic_action` | Asks a topic next, gives it priority, skips it until tomorrow, or suspends it, and the reverse of each. |
-| `study_stats` | The learner's numbers for the open course over a number of days, from the log. |
+| `library_open` | Opens and builds every course of the library, and says what was found in each. |
+| `library_add`, `library_add_example`, `library_remove` | Adds a course from a folder or one that ships with the app, or takes one out. |
+| `library_snapshots` | Each course's title and a [label](./using.md#topic-labels) for each topic. |
+| `current_step`, `submit_answer` | The person's next step, from whichever course, and a reply to it, which names its course. |
+| `record_lesson` | A lesson the learner has left, its course, and how long it was shown. |
+| `queue_view` | The person's queue across every course, under the rules in force, what is set aside, and the plan studied by. |
+| `plan_list`, `use_plan`, `save_plan`, `plans_folder` | Every plan, choosing one, writing a new one of the learner's, and where theirs are kept. [Plans](./plans.md). |
+| `topic_action` | Asks a topic of a course next, gives it priority, skips it until tomorrow, or suspends it, and the reverse of each. |
+| `study_stats` | The learner's numbers for each course over a number of days, from the log. |
 | `smoke_enabled`, `smoke_report`, `smoke_conformance_course` | The self-check below: whether to run it, and what it saw. They do anything only in a development build started by `npm run check:app`. |
 
 The types of everything that crosses this boundary are written once, in Rust. `cargo test` writes the matching TypeScript into `src/bindings`. The JSON uses camelCase names. The log file does not.
 
 Course files reach the page over the `course://` scheme, and not through a command. [Builder](#serving) describes it.
 
-## The places
+## The library and the person's queue
 
-`src/Shell.tsx` is the app around a course: a rail and six places, each a component in `src/views/` except the session. Before every step, answer, and queue, the process works out the rules in force in `src-tauri/src/study.rs`: the plan studied by, read from its file, then the learner's priorities, suspended and skipped topics from `study.toml`, the topic asked next, and when the learner's day began, at 4 a.m. local time. The session's scheduler asks by those rules, so a reply is checked against the question they choose.
+Para studies at the level of the person. The process holds every course of the library open at once, a `Library` in `src-tauri/src/commands.rs`, each with its own session and its built modules, and an id from its source, under which its files are served: `course://localhost/<id>/<path>`. The builder writes every import of a course under the same id, so two courses never share an address, and the page keeps each body by its address. Adding or removing a course reloads the page.
+
+Before every step, answer, and queue, `src-tauri/src/study.rs` sets each course's rules: what the plan studied by asks of that course, read from its file, or nothing when the course is not in the plan; then the learner's priorities, suspended and skipped topics for it from `study.toml`; the topic asked next; and when the learner's day began, at 4 a.m. local time. Each course's scheduler lists its queue by its rules. The person's queue merges them: pinned topics, then started topics, then due reviews and practice, then new topics, and within each the courses take turns, in the library's order. Practice takes the question asked longest ago, from whichever course. The person's next question is the head of one course's queue, so that course's session checks the reply as it always has, and the course and topic answered last are passed over when another course can come first.
+
+`src/Shell.tsx` is the app around the courses: a rail that hides, and seven places, each a component in `src/views/` except the session.
 
 ## The session screen
 

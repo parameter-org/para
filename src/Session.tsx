@@ -15,7 +15,7 @@ import { CourseContent } from "./content";
 import { type Asking, AskingContext } from "./elements";
 import { type KeyHandler, type Keys, KeysContext, type Question, QuestionContext } from "./runtime";
 import { choiceForKey, dueIn, modifierLabel } from "./text";
-import type { Step, TopicCard } from "./types";
+import type { CourseStep, CourseView, TopicCard } from "./types";
 
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -28,7 +28,8 @@ function typing(target: EventTarget | null): boolean {
 }
 
 export interface SessionProps {
-  topics: TopicCard[];
+  /** Every open course, for the schedule a card says its answer leads to. */
+  courses: CourseView[];
   /** Called after each logged answer, to re-read the course. */
   onLogged: () => Promise<void>;
 }
@@ -41,7 +42,7 @@ interface Send {
   response?: string;
 }
 
-export function Session({ topics, onLogged }: SessionProps) {
+export function Session({ courses, onLogged }: SessionProps) {
   const [cards, setCards] = useState<Card[]>([]);
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -51,7 +52,7 @@ export function Session({ topics, onLogged }: SessionProps) {
   const live = useRef({ cards, at, busy });
   live.current = { cards, at, busy };
   // Fetched while the verdict is up, so moving on does not wait on the round trip.
-  const upcoming = useRef<Promise<Step | null> | null>(null);
+  const upcoming = useRef<Promise<CourseStep | null> | null>(null);
   // The key handlers of the components on each card.
   const handlers = useRef(new Map<string, Set<KeyHandler>>());
   const elements = useRef(new Map<string, HTMLElement>());
@@ -108,7 +109,9 @@ export function Session({ topics, onLogged }: SessionProps) {
     if (leaving?.kind === "lesson" && lessonShownAt.current != null) {
       const seconds = (performance.now() - lessonShownAt.current) / 1000;
       lessonShownAt.current = null;
-      recordLesson(leaving.step.topic, Math.round(seconds * 10) / 10).catch((reason) => setError(explain(reason)));
+      recordLesson(leaving.step.course, leaving.step.topic, Math.round(seconds * 10) / 10).catch((reason) =>
+        setError(explain(reason)),
+      );
     }
     if (at < cards.length - 1) {
       setAt(at + 1);
@@ -140,7 +143,7 @@ export function Session({ topics, onLogged }: SessionProps) {
       setBusy(true);
       setError(null);
       try {
-        const outcome = await submitAnswer({
+        const outcome = await submitAnswer(card.step.course, {
           questionId: card.step.questionId,
           revealed: extra.revealed ?? false,
           text: card.text.trim() || null,
@@ -247,7 +250,7 @@ export function Session({ topics, onLogged }: SessionProps) {
           <div className="work">
             <CardView
               card={card}
-              topics={topics}
+              courses={courses}
               busy={busy}
               keys={keysFor(card.id)}
               onForward={forward}
@@ -273,7 +276,7 @@ export function Session({ topics, onLogged }: SessionProps) {
 
 interface CardProps {
   card: Card;
-  topics: TopicCard[];
+  courses: CourseView[];
   busy: boolean;
   keys: Keys;
   onForward: () => void;
@@ -282,8 +285,9 @@ interface CardProps {
 }
 
 function CardView(props: CardProps) {
-  const { card, topics, busy, onForward } = props;
+  const { card, courses, busy, onForward } = props;
   if (card.kind === "empty") {
+    const topics = courses.flatMap((course) => course.topics);
     const learned = topics.filter((topic) => topic.dueInDays != null).length;
     const waits = topics.map((topic) => topic.dueInDays).filter((wait): wait is number => wait != null && wait > 0);
     return (
@@ -305,12 +309,13 @@ function CardView(props: CardProps) {
       <KeysContext.Provider value={props.keys}>
         <div className="eyebrow">
           <span className="where">
+            {courses.length > 1 ? <span className="course-name">{card.step.courseTitle}</span> : null}
             <span className="status">Lesson</span>
           </span>
         </div>
         <h1 className="prompt">{card.step.title}</h1>
         <article className="paper">
-          <CourseContent path={card.step.lessonPath} />
+          <CourseContent course={card.step.course} path={card.step.lessonPath} />
         </article>
         <NextButton label="Next" busy={busy} onClick={onForward} />
       </KeysContext.Provider>
@@ -345,7 +350,7 @@ function Labelled({ label, text }: { label: string; text: string | null | undefi
   );
 }
 
-function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps & { card: AskCard }) {
+function Ask({ card, courses, busy, keys, onForward, onSend, onPatch }: CardProps & { card: AskCard }) {
   const { step, phase } = card;
   const check = step.check;
   const mod = useMemo(modifierLabel, []);
@@ -379,12 +384,14 @@ function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps
   );
 
   const mark = phase === "result" && card.outcome ? verdict(card.outcome) : null;
+  const topics: TopicCard[] = courses.find((course) => course.id === step.course)?.topics ?? [];
   const note = phase === "result" ? scheduleNote(card, topics) : "";
 
   return (
     <KeysContext.Provider value={keys}>
       <div className="eyebrow">
         <span className="where">
+          {courses.length > 1 ? <span className="course-name">{step.courseTitle}</span> : null}
           <span className="title">{step.title}</span>
           <span className="status">{teach ? "Learning" : "Review"}</span>
           {teach ? (
@@ -412,14 +419,14 @@ function Ask({ card, topics, busy, keys, onForward, onSend, onPatch }: CardProps
 
       {card.lessonOpen ? (
         <article className="paper aside-lesson">
-          <CourseContent path={step.lessonPath} />
+          <CourseContent course={step.course} path={step.lessonPath} />
         </article>
       ) : null}
 
       <QuestionContext.Provider value={question}>
         <AskingContext.Provider value={elements}>
           <div className="prompt">
-            <CourseContent path={step.promptPath} />
+            <CourseContent course={step.course} path={step.promptPath} />
           </div>
         </AskingContext.Provider>
       </QuestionContext.Provider>

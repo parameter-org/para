@@ -1,21 +1,23 @@
-// Stats: the learner's numbers for the course, all worked out from the log. Time, answers,
-// accuracy, recall after a gap, the days studied, the reviews to come, and the weakest topics.
+// Stats: the learner's numbers, all worked out from the log, for every course together or
+// one at a time. Time, answers, accuracy, recall after a gap, the days studied, the reviews
+// to come, and the weakest topics.
 
 import { useEffect, useState } from "react";
 import { explain, studyStats } from "../api";
-import type { DayStats, Stats } from "../types";
-import { ago, minutes, percent, recallText } from "./shared";
+import type { CourseStats, DayStats } from "../types";
+import { ago, CoursePicker, minutes, percent, recallText, together } from "./shared";
 import { Tile } from "./Today";
 
 const RANGES = [7, 30, 90] as const;
 
 export function StatsView() {
   const [range, setRange] = useState<number>(30);
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [course, setCourse] = useState<string | null>(null);
+  const [all, setAll] = useState<CourseStats[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
-    studyStats(range).then(setStats, (reason) => setFailed(explain(reason)));
+    studyStats(range).then(setAll, (reason) => setFailed(explain(reason)));
   }, [range]);
 
   if (failed) {
@@ -25,7 +27,18 @@ export function StatsView() {
       </div>
     );
   }
-  if (!stats) return <div className="view" />;
+  if (!all) return <div className="view" />;
+  const stats = together(all.filter((one) => course == null || one.id === course));
+  if (!stats) {
+    return (
+      <div className="view">
+        <div className="work wide">
+          <h1 className="prompt">Stats</h1>
+          <p className="quiet">No course is in the library yet.</p>
+        </div>
+      </div>
+    );
+  }
   const sum = (pick: (day: DayStats) => number) => stats.days.reduce((total, day) => total + pick(day), 0);
   const answers = sum((day) => day.answers);
   const passed = sum((day) => day.passed);
@@ -45,6 +58,7 @@ export function StatsView() {
       <div className="work wide">
         <h1 className="prompt">Stats</h1>
         <div className="toolbar">
+          <CoursePicker courses={all} value={course} onChange={setCourse} />
           <div className="segmented" role="tablist" aria-label="Range">
             {RANGES.map((days) => (
               <button
@@ -140,7 +154,7 @@ export function StatsView() {
               </thead>
               <tbody>
                 {weakest.map((topic) => (
-                  <tr key={topic.id}>
+                  <tr key={topic.title}>
                     <td>{topic.title}</td>
                     <td>
                       {percent(topic.passed, topic.answers)} of {topic.answers}

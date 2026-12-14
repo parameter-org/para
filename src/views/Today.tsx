@@ -1,24 +1,26 @@
-// Today: the plan studied by, what the queue holds, how today has gone, and one button to
-// start. Enter starts too.
+// Today: the plan studied by, what the queue holds across every course, how today has gone,
+// and one button to start. Enter starts too.
 
 import { useEffect } from "react";
-import type { CourseSnapshot, QueueView, Stats } from "../types";
-import { ago, daysTo, minutes, percent, recallText, WhyBadge } from "./shared";
+import type { CourseStats, CourseView, QueueView } from "../types";
+import { ago, daysTo, minutes, percent, recallText, together, WhyBadge } from "./shared";
 
 export function Today({
-  course,
+  courses,
   queue,
   stats,
   onStart,
   onPlans,
   onQueue,
+  onLibrary,
 }: {
-  course: CourseSnapshot;
+  courses: CourseView[];
   queue: QueueView | null;
-  stats: Stats | null;
+  stats: CourseStats[];
   onStart: () => void;
   onPlans: () => void;
   onQueue: () => void;
+  onLibrary: () => void;
 }) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -31,32 +33,45 @@ export function Today({
     return () => window.removeEventListener("keydown", onKey);
   }, [onStart]);
 
+  if (!courses.length) {
+    return (
+      <div className="view today">
+        <div className="work wide">
+          <h1 className="prompt">Today</h1>
+          <p className="quiet">Your library is empty.</p>
+          <button type="button" className="primary" onClick={onLibrary}>
+            Add a course
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const items = queue?.items ?? [];
-  const due = items.filter((item) => item.why === "due").length;
-  const fresh = items.filter((item) => item.why === "new").length;
-  const practice = items.filter((item) => item.why === "practice").length;
-  const today = stats?.days[0];
+  const count = (why: string, course?: string) =>
+    items.filter((item) => item.why === why && (course == null || item.course === course)).length;
+  const all = together(stats);
+  const today = all?.days[0];
   const plan = queue?.plan ?? null;
   const left = plan?.until ? daysTo(plan.until) : null;
-  const learned = course.topics.filter((topic) => topic.dueInDays != null).length;
-  const waits = course.topics
-    .map((topic) => topic.dueInDays)
+  const practice = plan?.mode === "practice";
+  const learned = courses.reduce((total, course) => total + course.topics.filter((t) => t.dueInDays != null).length, 0);
+  const total = courses.reduce((sum, course) => sum + course.topics.length, 0);
+  const waits = courses
+    .flatMap((course) => course.topics.map((topic) => topic.dueInDays))
     .filter((wait): wait is number => wait != null && wait > 0);
 
   return (
     <div className="view today">
       <div className="work wide">
-        <p className="eyebrow">
-          <span className="where">
-            <span className="status">{course.title}</span>
-          </span>
-        </p>
         <h1 className="prompt">Today</h1>
 
         <div className="plan-line">
           <span className="label">Studying</span>
-          <strong>{plan ? plan.title : "The whole course"}</strong>
-          {plan ? <span className="badge">{plan.mode === "practice" ? "Practice" : "Schedule"}</span> : null}
+          <strong>
+            {plan ? plan.title : courses.length > 1 ? `Every course (${courses.length})` : courses[0].title}
+          </strong>
+          {plan ? <span className="badge">{practice ? "Practice" : "Schedule"}</span> : null}
           {left != null ? (
             <span className={left <= 3 ? "badge urgent" : "badge"}>
               {left > 0 ? `${left} days to go` : left === 0 ? "Today" : "Past"}
@@ -68,13 +83,13 @@ export function Today({
         </div>
 
         <div className="tiles">
-          {plan?.mode === "practice" ? (
-            <Tile value={practice} label="questions to practise" />
+          {practice ? (
+            <Tile value={count("practice")} label="questions to practise" />
           ) : (
             <>
-              <Tile value={due} label="reviews due" />
+              <Tile value={count("due")} label="reviews due" />
               <Tile
-                value={fresh}
+                value={count("new")}
                 label={
                   queue?.newPerDay != null
                     ? `new topics ready (${queue.startedToday} of ${queue.newPerDay} started today)`
@@ -83,7 +98,7 @@ export function Today({
               />
             </>
           )}
-          <Tile value={`${learned}/${course.topics.length}`} label="topics learned" />
+          <Tile value={`${learned}/${total}`} label="topics learned" />
           <Tile
             value={today ? today.answers : "–"}
             label={
@@ -93,7 +108,7 @@ export function Today({
             }
           />
           <Tile value={today ? minutes(today.seconds) : "–"} label="studied today" />
-          <Tile value={stats ? stats.streak : "–"} label={stats?.streak === 1 ? "day in a row" : "days in a row"} />
+          <Tile value={all ? all.streak : "–"} label={all?.streak === 1 ? "day in a row" : "days in a row"} />
         </div>
 
         <div className="actions start">
@@ -107,6 +122,30 @@ export function Today({
           ) : null}
         </div>
 
+        {courses.length > 1 ? (
+          <section className="panel">
+            <header className="panel-head">
+              <h2>By course</h2>
+            </header>
+            <ul className="rows">
+              {courses.map((course) => {
+                const mine = stats.find((one) => one.id === course.id)?.stats.days[0];
+                return (
+                  <li key={course.id} className="row">
+                    <span className="row-title">{course.title}</span>
+                    <span className="row-meta">
+                      {practice
+                        ? `${count("practice", course.id)} to practise`
+                        : `${count("due", course.id)} due · ${count("new", course.id)} new`}
+                      {mine ? ` · ${mine.answers} answered today` : ""}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
+
         {items.length ? (
           <section className="panel">
             <header className="panel-head">
@@ -117,9 +156,12 @@ export function Today({
             </header>
             <ol className="rows">
               {items.slice(0, 6).map((item) => (
-                <li key={`${item.topic} ${item.question}`} className="row">
+                <li key={`${item.course} ${item.topic} ${item.question}`} className="row">
                   <WhyBadge why={item.why} />
-                  <span className="row-title">{item.title}</span>
+                  <span className="row-title">
+                    {item.title}
+                    {courses.length > 1 ? <span className="row-sub">{item.courseTitle}</span> : null}
+                  </span>
                   <span className="row-meta">
                     {item.recall != null ? `recall ${recallText(item.recall)}` : "not started"}
                     {item.why === "practice" ? ` · asked ${ago(item.lastAskedDays)}` : ""}
@@ -139,7 +181,7 @@ function untilText(days: number): string {
   return `in about ${Math.round(days)} days`;
 }
 
-function Tile({ value, label }: { value: number | string; label: string }) {
+export function Tile({ value, label }: { value: number | string; label: string }) {
   return (
     <div className="tile">
       <span className="tile-value">{value}</span>
@@ -147,5 +189,3 @@ function Tile({ value, label }: { value: number | string; label: string }) {
     </div>
   );
 }
-
-export { Tile };

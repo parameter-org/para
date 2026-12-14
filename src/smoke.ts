@@ -6,7 +6,7 @@
 
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { explain, openCourse, smokeConformanceCourse, smokeEnabled, smokeReport } from "./api";
+import { explain, libraryAdd, librarySnapshots, smokeConformanceCourse, smokeEnabled, smokeReport } from "./api";
 import { CourseContent } from "./content";
 import { courseUrl } from "./course";
 
@@ -14,10 +14,12 @@ import { courseUrl } from "./course";
 // and marks every check `data-conformance="pass"`, `"fail"`, or `"waiting"`.
 const CONFORMANCE_LESSONS = ["src/01-the-module/topic.mdx", "src/02-files/topic.mdx", "src/03-styling/topic.mdx"];
 const STAGE = "parameter-smoke-stage";
+const CONFORMANCE_ID = "parameter-smoke-conformance";
 
 /** Render each lesson of the conformance course off screen, and say what its checks found. */
 async function conformance(lines: string[]): Promise<void> {
-  // The course is open once its first card is on screen.
+  const course = sessionStorage.getItem(CONFORMANCE_ID) ?? "";
+  // The library is open once a first card is on screen.
   await startSession();
   await until(() => current(".paper p, .prompt p"), "the conformance course's first card");
   const host = document.createElement("div");
@@ -33,7 +35,7 @@ async function conformance(lines: string[]): Promise<void> {
         React.createElement(
           "section",
           { key: path, "data-lesson": path },
-          React.createElement(CourseContent, { path }),
+          React.createElement(CourseContent, { course, path }),
         ),
       ),
     ),
@@ -120,14 +122,25 @@ async function places(lines: string[]): Promise<void> {
     return found.length > 1 ? found : null;
   });
   lines.push(`plans: ${cards.length} cards`);
-  // Back to the whole course.
-  const whole = cards[0].querySelector<HTMLButtonElement>(".plan-buttons button");
-  if (whole?.textContent !== "Study by this") throw new Error("the whole course cannot be chosen again");
-  whole.click();
+  // Back to every course.
+  const every = cards[0].querySelector<HTMLButtonElement>(".plan-buttons button");
+  if (every?.textContent !== "Study by this") throw new Error("every course cannot be chosen again");
+  every.click();
   await until(
-    () => document.querySelector(".plan-card.on")?.querySelector("h2")?.textContent === "The whole course",
-    "the whole course chosen",
+    () => document.querySelector(".plan-card.on")?.querySelector("h2")?.textContent === "Every course",
+    "every course chosen",
   );
+  const shelf = await visit("library", () => {
+    const found = document.querySelectorAll(".library-row");
+    return found.length ? found : null;
+  });
+  lines.push(`library: ${shelf.length} ${shelf.length === 1 ? "course" : "courses"}`);
+  // The sidebar hides and comes back with its key.
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", metaKey: true, bubbles: true, cancelable: true }));
+  await until(() => document.querySelector(".shell.rail-hidden [data-place-menu]"), "the sidebar hidden");
+  document.querySelector<HTMLButtonElement>("[data-place-menu]")?.click();
+  await until(() => document.querySelector(".shell:not(.rail-hidden)"), "the sidebar shown again");
+  lines.push("the sidebar hides and comes back");
   const tiles = await visit("stats", () => {
     const found = document.querySelectorAll(".view .tile");
     return found.length ? found : null;
@@ -167,12 +180,12 @@ export async function smoke(): Promise<void> {
       first.click();
       await until(() => current(".paper p, .prompt p"), "the first card");
     } else if (first instanceof HTMLButtonElement) {
-      // Choosing a course opens it and reloads the page. The check starts again there.
+      // Adding a course to the empty library reloads the page. The check starts again there.
       const intervals = [...document.querySelectorAll<HTMLButtonElement>(".courses button")].find((button) =>
         button.textContent?.includes("Intervals"),
       );
-      if (!intervals) throw new Error("the chooser does not list the Intervals example");
-      sessionStorage.setItem("parameter-smoke", "chose Intervals from the chooser");
+      if (!intervals) throw new Error("the library does not offer the Intervals example");
+      sessionStorage.setItem("parameter-smoke", "added Intervals to the empty library");
       intervals.click();
       return;
     }
@@ -285,7 +298,9 @@ export async function smoke(): Promise<void> {
     if (!viaComponent) throw new Error("no question with a component came up");
     if (!viaChoice) throw new Error("no question with a choice came up");
     // A component's stylesheet is on the page once the component is loaded.
-    await import(/* @vite-ignore */ courseUrl("src/components/NameIt.tsx"));
+    const intervals = (await librarySnapshots()).find((one) => one.title === "Intervals");
+    if (!intervals) throw new Error("Intervals is not in the library");
+    await import(/* @vite-ignore */ courseUrl(intervals.id, "src/components/NameIt.tsx"));
     const sheet = document.querySelector<HTMLStyleElement>('style[data-course="src/components/NameIt.css"]');
     if (!sheet?.textContent?.includes(".name-it")) throw new Error("the stylesheet of NameIt is not on the page");
     lines.push("a course stylesheet is on the page");
@@ -306,8 +321,14 @@ export async function smoke(): Promise<void> {
     // there with what it has seen so far.
     const course = await smokeConformanceCourse();
     if (!course) throw new Error("the player conformance course is missing: run `npm run sync`");
-    const problems = (await openCourse(course)).filter((found) => found.severity === "error");
-    if (problems.length > 0) throw new Error(`the conformance course does not open: ${problems[0].message}`);
+    const added = await libraryAdd(course);
+    if (!added.open) {
+      throw new Error(
+        `the conformance course does not open: ${added.diagnostics.map((found) => found.message).join("; ")}`,
+      );
+    }
+    lines.push("added the conformance course beside Intervals");
+    sessionStorage.setItem(CONFORMANCE_ID, added.id);
     sessionStorage.setItem(STAGE, JSON.stringify(lines));
     window.location.reload();
   } catch (reason) {

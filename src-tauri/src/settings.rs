@@ -41,8 +41,13 @@ fn read_retention(path: &Path) -> Result<f32, String> {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 struct State {
-    /// The folder of the course that was open last.
+    /// The folders of the courses the person studies, in their order.
+    courses: Vec<PathBuf>,
+    /// The course that was open last, from before Para studied several at
+    /// once. Read once, as the first course of the library.
+    #[serde(skip_serializing)]
     course: Option<PathBuf>,
 }
 
@@ -66,20 +71,29 @@ fn state_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(data_dir(app)?.join("state.toml"))
 }
 
-/// The course that was open last, when its folder is still there.
-pub fn last_course(app: &AppHandle) -> Option<PathBuf> {
-    let text = fs::read_to_string(state_path(app).ok()?).ok()?;
-    let state: State = toml::from_str(&text).ok()?;
-    state.course.filter(|course| course.is_dir())
+/// The courses the person studies, by folder, in their order.
+pub fn library(app: &AppHandle) -> Vec<PathBuf> {
+    let Some(text) = state_path(app).ok().and_then(|path| fs::read_to_string(path).ok()) else {
+        return Vec::new();
+    };
+    let state: State = toml::from_str(&text).unwrap_or_default();
+    let mut courses = state.courses;
+    if courses.is_empty()
+        && let Some(course) = state.course
+    {
+        courses.push(course);
+    }
+    courses
 }
 
-pub fn remember_course(app: &AppHandle, course: Option<&Path>) -> Result<(), String> {
+pub fn set_library(app: &AppHandle, courses: &[PathBuf]) -> Result<(), String> {
     let path = state_path(app)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let state = State {
-        course: course.map(Path::to_path_buf),
+        courses: courses.to_vec(),
+        course: None,
     };
     let text = toml::to_string(&state).map_err(|error| error.to_string())?;
     fs::write(path, text).map_err(|error| error.to_string())

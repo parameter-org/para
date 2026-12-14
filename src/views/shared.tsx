@@ -2,7 +2,7 @@
 // the actions a topic offers wherever it appears.
 
 import { type TopicAction, topicAction } from "../api";
-import type { Why } from "../types";
+import type { CourseStats, CourseTopic, DayStats, Stats, Why } from "../types";
 
 export const percent = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "–");
 
@@ -42,6 +42,44 @@ export function daysTo(date: string): number {
   return Math.round((then.getTime() - today.getTime()) / 86_400_000);
 }
 
+/** Whether a list of course topics holds this one. */
+export const holds = (list: CourseTopic[] | null | undefined, course: string, topic: string) =>
+  (list ?? []).some((item) => item.course === course && item.topic === topic);
+
+/** Several courses' numbers as one: each day, the forecast, and the totals added up. */
+export function together(all: CourseStats[]): Stats | null {
+  if (!all.length) return null;
+  const length = Math.max(...all.map((one) => one.stats.days.length));
+  const days: DayStats[] = Array.from({ length }, (_, index) => {
+    const sum = (pick: (day: DayStats) => number) =>
+      all.reduce((total, one) => total + (one.stats.days[index] ? pick(one.stats.days[index]) : 0), 0);
+    return {
+      seconds: sum((day) => day.seconds),
+      answers: sum((day) => day.answers),
+      passed: sum((day) => day.passed),
+      lessons: sum((day) => day.lessons),
+      started: sum((day) => day.started),
+      recalls: sum((day) => day.recalls),
+      recalled: sum((day) => day.recalled),
+    };
+  });
+  const from = days[0]?.answers ? 0 : 1;
+  let streak = 0;
+  while (from + streak < days.length && days[from + streak].answers > 0) streak += 1;
+  return {
+    days,
+    streak,
+    forecast: Array.from({ length: 14 }, (_, index) =>
+      all.reduce((total, one) => total + (one.stats.forecast[index] ?? 0), 0),
+    ),
+    topics: all.flatMap((one) =>
+      one.stats.topics.map((topic) => ({ ...topic, title: `${topic.title} · ${one.title}` })),
+    ),
+    learned: all.reduce((total, one) => total + one.stats.learned, 0),
+    total: all.reduce((total, one) => total + one.stats.total, 0),
+  };
+}
+
 const WHY: Record<Why, string> = {
   pinned: "Next",
   continuing: "Learning",
@@ -65,12 +103,14 @@ export function Meter({ value, label }: { value: number | null; label: string })
 
 /** The actions a topic offers, wherever it is listed. */
 export function TopicActions({
+  course,
   topic,
   preferred,
   pinned,
   aside,
   onDone,
 }: {
+  course: string;
   topic: string;
   preferred: boolean;
   pinned: boolean;
@@ -79,7 +119,7 @@ export function TopicActions({
   onDone: () => void;
 }) {
   const act = (action: TopicAction) => () => {
-    topicAction(topic, action).then(onDone, onDone);
+    topicAction(course, topic, action).then(onDone, onDone);
   };
   if (aside) {
     return (
@@ -121,5 +161,45 @@ export function TopicActions({
         Suspend
       </button>
     </span>
+  );
+}
+
+/** A choice of one course, or every course. */
+export function CoursePicker({
+  courses,
+  value,
+  onChange,
+  all = "Every course",
+}: {
+  courses: { id: string; title: string }[];
+  value: string | null;
+  onChange: (id: string | null) => void;
+  all?: string;
+}) {
+  if (courses.length < 2) return null;
+  return (
+    <div className="segmented" role="tablist" aria-label="Course">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={value == null}
+        className={value == null ? "on" : ""}
+        onClick={() => onChange(null)}
+      >
+        {all}
+      </button>
+      {courses.map((course) => (
+        <button
+          key={course.id}
+          type="button"
+          role="tab"
+          aria-selected={value === course.id}
+          className={value === course.id ? "on" : ""}
+          onClick={() => onChange(course.id)}
+        >
+          {course.title}
+        </button>
+      ))}
+    </div>
   );
 }

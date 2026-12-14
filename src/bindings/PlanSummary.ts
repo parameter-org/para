@@ -6,8 +6,8 @@ import type { Mode } from "./Mode";
  */
 export type PlanSummary = { 
 /**
- * `course/<file>`, `mine/<file>`, or `topic/<topic>` for practice of
- * one topic.
+ * `course/<course>/<file>`, `mine/<file>`, or `topic/<course>/<topic>`
+ * for practice of one topic.
  */
 id: string, title: string, description: string, 
 /**
@@ -15,13 +15,17 @@ id: string, title: string, description: string,
  */
 origin: string, 
 /**
+ * The course it is for, by its title, when it is for one.
+ */
+course: string | null, 
+/**
  * Its file, when it has one.
  */
 path: string | null, mode: Mode, 
 /**
- * Topics and questions in play in this course.
+ * Courses, topics, and questions in play.
  */
-topics: number, questions: number, until: string | null, 
+courses: number, topics: number, questions: number, until: string | null, 
 /**
  * Patterns that match nothing, or why the file could not be read.
  */

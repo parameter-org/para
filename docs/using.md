@@ -12,28 +12,29 @@ npm install
 npm run tauri dev
 ```
 
-The app starts by asking for a course: one of the two that ship with it, or any folder, with **Open a course folder…**. It remembers the last one and opens it next time. **Change course**, at the foot of the rail, goes back to the list.
+Para studies at the level of the person: every course in your **library** is open at once, and one queue asks from all of them. The first time, the library is empty: add one of the courses that ship with the app, or any folder, with **Add a course folder…**. Para opens the whole library each time it starts.
 
-A course with a problem does not open. The app lists what is wrong and where. [Checking a course](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) says what each message means.
+A course with a problem is not added, and one that develops a problem stays in the library, marked, and is not studied until it is fixed. The Library lists what is wrong and where. [Checking a course](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) says what each message means.
 
 ## The places
 
-A course opens on **Today**. The rail on the left moves between six places, and so do Cmd or Ctrl with 1 to 6.
+Para opens on **Today**. The rail on the left moves between seven places, and so do Cmd or Ctrl with 1 to 7. Cmd or Ctrl with `\` hides the rail, and it stays hidden the next time; the ☰ button, or the same keys, bring it back.
 
 | Place | What it is for |
 | --- | --- |
-| Today | The plan you study by, how many reviews are due and new topics ready, today's answers and time, and the start of a session. Enter starts it. |
+| Today | The plan you study by, how many reviews are due and new topics ready, by course too, today's answers and time, and the start of a session. Enter starts it. |
 | Study | The session itself. **← Today** goes back. |
-| Queue | Everything the app would ask next, in order, and what is set aside. Each topic can be asked next, given priority, skipped until tomorrow, or suspended. |
-| Topics | Every topic, grouped by its folder, with where it stands and its chance of recall. Filter by label, search by name, practise one topic on its own, or change where it is in the queue. |
-| Plans | What to study, as files: the whole course, the course's own plans, and yours. Choose one, or write a new one from a choice of topics. [Plans](./plans.md) is the file format. |
-| Stats | Time studied, answers and how many were right, recall after a gap, days studied, reviews coming due, and the weakest topics, over 7, 30, or 90 days. Every number is worked out from the log. |
+| Queue | Everything the app would ask next, across your courses, in order, and what is set aside. Each topic can be asked next, given priority, skipped until tomorrow, or suspended. |
+| Topics | Every topic of every course, grouped by course and folder, with where it stands and its chance of recall. Filter by course or label, search by name, practise one topic on its own, or change where it is in the queue. |
+| Plans | What to study, as files: every course, each course's own plans, and yours. Choose one, or write a new one. [Plans](./plans.md) is the file format. |
+| Stats | Time studied, answers and how many were right, recall after a gap, days studied, reviews coming due, and the weakest topics, over 7, 30, or 90 days, for every course or one. Every number is worked out from the log. |
+| Library | The courses you study: add one, see what is wrong with one, or take one out. Its answers stay in the log, so adding it back picks up where it left off. |
 
 ## A session
 
 A session is a column of cards that scrolls like any page: a lesson, then its question, then the verdict, and the next piece below. A new topic starts with its lesson. A review goes straight to a question.
 
-The app chooses what comes next. It finishes a topic you have started, teaches a new one when its prerequisites are learned, and brings back a learned topic when you are about to forget it. [Scheduling](./scheduling.md) has the rule.
+The app chooses what comes next, from every course, taking turns between them. Within a course it finishes a topic you have started, teaches a new one when its prerequisites are learned, and brings back a learned topic when you are about to forget it. [Scheduling](./scheduling.md) has the rule.
 
 A plan changes what comes next: only its topics, or practice of every question in it whatever is due. So do the actions on the Queue and Topics screens. [Plans](./plans.md) says how.
 
@@ -47,7 +48,8 @@ When nothing is ready to teach and nothing is due, the session is empty. Come ba
 | 1 to 9 | Picks the option in that place. |
 | Tab, then arrows | Moves between the options without picking one. Enter or Space picks the one in focus. |
 | Cmd or Ctrl with L | Opens or closes the lesson above a question. |
-| Cmd or Ctrl with 1 to 6 | Moves to a place on the rail. |
+| Cmd or Ctrl with 1 to 7 | Moves to a place on the rail. |
+| Cmd or Ctrl with `\` | Hides or shows the rail. |
 | Enter, on Today | Starts a session. |
 
 Arrow keys, Space, and the trackpad scroll, as they do on any page. A component in a course can take keys for itself while its card is the current one.

@@ -1,10 +1,11 @@
-// Plans: what to study, as files. The course's own plans and the learner's are listed,
-// one is studied by, and a new one can be written from a choice of topics.
+// Plans: what to study, as files. Every course on the schedule is the default; each
+// course's own plans and the learner's are listed beside it, one is studied by, and a new
+// one can be written from a choice of topics.
 
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
 import { explain, plansFolder, savePlan, studyBy } from "../api";
-import type { CourseSnapshot, Mode, PlanSummary, QueueView } from "../types";
+import type { CourseView, Mode, PlanSummary, QueueView } from "../types";
 import { daysTo } from "./shared";
 
 const ORIGIN: Record<string, string> = {
@@ -14,13 +15,13 @@ const ORIGIN: Record<string, string> = {
 };
 
 export function Plans({
-  course,
+  courses,
   plans,
   queue,
   onChanged,
   onStart,
 }: {
-  course: CourseSnapshot;
+  courses: CourseView[];
   plans: PlanSummary[];
   queue: QueueView | null;
   onChanged: () => void;
@@ -35,14 +36,16 @@ export function Plans({
   };
   // Practice of one topic is listed while it is the plan studied by.
   const listed = queue?.plan && queue.plan.origin === "topic" ? [queue.plan, ...plans] : plans;
+  const topics = courses.reduce((total, course) => total + course.topics.length, 0);
 
   return (
     <div className="view">
       <div className="work wide">
         <h1 className="prompt">Plans</h1>
         <p className="quiet">
-          A plan says what to study: some topics or questions, on the schedule or as practice, by a date. Plans are TOML
-          files. A course can ship its own in its <code>plans</code> folder, and yours are kept in Para’s.
+          A plan says what to study: some courses, topics, or questions, on the schedule or as practice, by a date.
+          Plans are TOML files. A course can ship its own in its <code>plans</code> folder, and yours are kept in
+          Para’s.
         </p>
         {failed ? (
           <p className="error" role="alert">
@@ -56,9 +59,14 @@ export function Plans({
               <span className="label">Default</span>
               {active == null ? <span className="badge">Studying</span> : null}
             </header>
-            <h2>The whole course</h2>
-            <p className="quiet">Every topic, due reviews first, then new topics as their prerequisites are learned.</p>
-            <p className="plan-facts">{course.topics.length} topics · schedule</p>
+            <h2>Every course</h2>
+            <p className="quiet">
+              All your courses on the schedule, taking turns: due reviews first, then new topics as what they require is
+              learned.
+            </p>
+            <p className="plan-facts">
+              {courses.length} {courses.length === 1 ? "course" : "courses"} · {topics} topics · schedule
+            </p>
             <div className="plan-buttons">
               {active == null ? (
                 <button type="button" className="primary" onClick={onStart}>
@@ -75,13 +83,17 @@ export function Plans({
           {listed.map((plan) => (
             <article key={plan.id} className={plan.id === active ? "plan-card on" : "plan-card"}>
               <header>
-                <span className="label">{ORIGIN[plan.origin] ?? plan.origin}</span>
+                <span className="label">
+                  {ORIGIN[plan.origin] ?? plan.origin}
+                  {plan.course ? ` · ${plan.course}` : ""}
+                </span>
                 {plan.id === active ? <span className="badge">Studying</span> : null}
               </header>
               <h2>{plan.title}</h2>
               {plan.description ? <p className="quiet">{plan.description}</p> : null}
               {plan.broken ? null : (
                 <p className="plan-facts">
+                  {plan.course ? "" : `${plan.courses} ${plan.courses === 1 ? "course" : "courses"} · `}
                   {plan.topics} topics · {plan.questions} questions ·{" "}
                   {plan.mode === "practice" ? "practice" : "schedule"}
                   {plan.until ? ` · ${untilWords(plan.until)}` : ""}
@@ -113,7 +125,7 @@ export function Plans({
         </div>
 
         <div className="actions">
-          {!writing ? (
+          {!writing && courses.length ? (
             <button type="button" onClick={() => setWriting(true)}>
               New plan…
             </button>
@@ -134,7 +146,7 @@ export function Plans({
 
         {writing ? (
           <NewPlan
-            course={course}
+            courses={courses}
             onCancel={() => setWriting(false)}
             onSaved={() => {
               setWriting(false);
@@ -155,9 +167,10 @@ function untilWords(date: string): string {
   return `ended ${date}`;
 }
 
-function NewPlan({ course, onCancel, onSaved }: { course: CourseSnapshot; onCancel: () => void; onSaved: () => void }) {
+function NewPlan({ courses, onCancel, onSaved }: { courses: CourseView[]; onCancel: () => void; onSaved: () => void }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [course, setCourse] = useState<string | null>(courses.length === 1 ? courses[0].id : null);
   const [mode, setMode] = useState<Mode>("practice");
   const [until, setUntil] = useState("");
   const [perDay, setPerDay] = useState("");
@@ -170,8 +183,9 @@ function NewPlan({ course, onCancel, onSaved }: { course: CourseSnapshot; onCanc
     else next.add(id);
     return next;
   };
-  const groups = new Map<string, typeof course.topics>();
-  for (const topic of course.topics) groups.set(topic.group, [...(groups.get(topic.group) ?? []), topic]);
+  const picked = courses.find((one) => one.id === course) ?? null;
+  const groups = new Map<string, CourseView["topics"]>();
+  for (const topic of picked?.topics ?? []) groups.set(topic.group, [...(groups.get(topic.group) ?? []), topic]);
 
   async function save() {
     setFailed(null);
@@ -179,10 +193,11 @@ function NewPlan({ course, onCancel, onSaved }: { course: CourseSnapshot; onCanc
       await savePlan({
         title,
         description,
+        course,
         mode,
         // Every topic chosen is every topic: the plan then names none.
-        topics: chosen.size === course.topics.length ? [] : [...chosen],
-        prefer: [...prefer],
+        topics: !picked || chosen.size === picked.topics.length ? [] : [...chosen],
+        prefer: picked ? [...prefer] : [],
         newPerDay: mode === "schedule" && perDay ? Number(perDay) : null,
         until: until || null,
       });
@@ -210,6 +225,38 @@ function NewPlan({ course, onCancel, onSaved }: { course: CourseSnapshot; onCanc
         <span className="label">Description</span>
         <input className="field" value={description} onChange={(event) => setDescription(event.target.value)} />
       </label>
+      {courses.length > 1 ? (
+        <div className="field-row">
+          <span className="label">Course</span>
+          <div className="segmented">
+            <button
+              type="button"
+              className={course == null ? "on" : ""}
+              onClick={() => {
+                setCourse(null);
+                setChosen(new Set());
+                setPrefer(new Set());
+              }}
+            >
+              Every course
+            </button>
+            {courses.map((one) => (
+              <button
+                key={one.id}
+                type="button"
+                className={course === one.id ? "on" : ""}
+                onClick={() => {
+                  setCourse(one.id);
+                  setChosen(new Set());
+                  setPrefer(new Set());
+                }}
+              >
+                {one.title}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <div className="field-row">
         <span className="label">How</span>
         <div className="segmented">
@@ -228,7 +275,7 @@ function NewPlan({ course, onCancel, onSaved }: { course: CourseSnapshot; onCanc
         </label>
         {mode === "schedule" ? (
           <label>
-            <span className="label">New topics a day</span>
+            <span className="label">New topics a day, in each course</span>
             <input
               className="field"
               type="number"
@@ -240,45 +287,49 @@ function NewPlan({ course, onCancel, onSaved }: { course: CourseSnapshot; onCanc
           </label>
         ) : null}
       </div>
-      <div className="field-row">
-        <span className="label">
-          Topics ({chosen.size || "all"}) · ★ for priority
-          <button type="button" className="text" onClick={() => setChosen(new Set(course.topics.map((t) => t.id)))}>
-            All
-          </button>
-          <button type="button" className="text" onClick={() => setChosen(new Set())}>
-            None
-          </button>
-        </span>
-        <div className="pick-topics">
-          {[...groups].map(([group, topics]) => (
-            <fieldset key={group}>
-              {group ? <legend>{group}</legend> : null}
-              {topics.map((topic) => (
-                <div key={topic.id} className="pick">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={chosen.has(topic.id)}
-                      onChange={() => setChosen(toggle(chosen, topic.id))}
-                    />
-                    {topic.title}
-                  </label>
-                  <button
-                    type="button"
-                    className={prefer.has(topic.id) ? "star on" : "star"}
-                    aria-pressed={prefer.has(topic.id)}
-                    title="Priority"
-                    onClick={() => setPrefer(toggle(prefer, topic.id))}
-                  >
-                    {prefer.has(topic.id) ? "★" : "☆"}
-                  </button>
-                </div>
-              ))}
-            </fieldset>
-          ))}
+      {picked ? (
+        <div className="field-row">
+          <span className="label">
+            Topics ({chosen.size || "all"}) · ★ for priority
+            <button type="button" className="text" onClick={() => setChosen(new Set(picked.topics.map((t) => t.id)))}>
+              All
+            </button>
+            <button type="button" className="text" onClick={() => setChosen(new Set())}>
+              None
+            </button>
+          </span>
+          <div className="pick-topics">
+            {[...groups].map(([group, topics]) => (
+              <fieldset key={group}>
+                {group ? <legend>{group}</legend> : null}
+                {topics.map((topic) => (
+                  <div key={topic.id} className="pick">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={chosen.has(topic.id)}
+                        onChange={() => setChosen(toggle(chosen, topic.id))}
+                      />
+                      {topic.title}
+                    </label>
+                    <button
+                      type="button"
+                      className={prefer.has(topic.id) ? "star on" : "star"}
+                      aria-pressed={prefer.has(topic.id)}
+                      title="Priority"
+                      onClick={() => setPrefer(toggle(prefer, topic.id))}
+                    >
+                      {prefer.has(topic.id) ? "★" : "☆"}
+                    </button>
+                  </div>
+                ))}
+              </fieldset>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : (
+        <p className="quiet">Every topic of every course. Pick one course to choose topics, or edit the file after.</p>
+      )}
       {failed ? (
         <p className="error" role="alert">
           {failed}
