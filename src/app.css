@@ -26,6 +26,20 @@
   --parameter-mono: var(--mono);
   --parameter-radius: 12px;
   --parameter-gap: 0.6rem;
+  --parameter-text: 1rem;
+
+  /* The type scale of a course's lessons and questions, after Starlight's: the
+     body at 1rem with roomy lines, headings stepping up from it, and the larger
+     headings one step larger again in a wide window. */
+  --leading: 1.75;
+  --leading-headings: 1.2;
+  --text-h1: 2.1875rem;
+  --text-h2: 1.8125rem;
+  --text-h3: 1.5rem;
+  --text-h4: 1.25rem;
+  --text-h5: 1.125rem;
+  --text-h6: 1rem;
+  --text-code: 0.875em;
 
   font-family: var(--sans);
   font-size: 17px;
@@ -273,19 +287,9 @@ button.text:hover:not(:disabled) {
   margin: 0 0 1.35rem;
 }
 
-/* A question's prompt is MDX from the course. Its text reads large, like the headings
-   above. Whatever a course component draws inside it is body size. */
+/* A question's prompt is MDX from the course, set like a lesson (below). */
 div.prompt {
-  font-family: inherit;
   font-weight: inherit;
-  font-size: 1rem;
-  line-height: 1.5;
-}
-div.prompt > p {
-  font-family: var(--serif);
-  font-weight: 500;
-  font-size: 2.5rem;
-  line-height: 1.16;
   margin: 0 0 1.35rem;
 }
 div.prompt img,
@@ -378,7 +382,8 @@ div.prompt img,
   width: 100%;
   text-align: left;
   font-family: var(--serif);
-  font-size: 1.35rem;
+  font-size: var(--parameter-text);
+  line-height: var(--leading);
   border-radius: 12px;
   padding: 0.95rem 1.1rem;
   background: transparent;
@@ -559,45 +564,62 @@ button.primary kbd {
   padding: 0;
 }
 
-.paper h1,
-.paper h2,
-.paper h3 {
+/* A lesson and a question's prompt are the same kind of text, set the same way. */
+:is(.paper, div.prompt) {
   font-family: var(--serif);
-  font-weight: 500;
+  font-size: var(--parameter-text);
+  line-height: var(--leading);
 }
-
-.paper h1 {
-  font-size: 1.7rem;
-  line-height: 1.2;
-  margin: 1.2rem 0 0.45rem;
+:is(.paper, div.prompt) > * {
+  margin: 1rem 0 0;
 }
-.paper h2 {
-  font-size: 1.3rem;
-  margin: 1.2rem 0 0.4rem;
-}
-.paper p,
-.paper li {
-  font-family: var(--serif);
-  font-size: 1.15rem;
-  line-height: 1.5;
-}
-.paper p {
-  margin: 0.7rem 0;
-}
-.paper p:first-child {
+:is(.paper, div.prompt) > :first-child {
   margin-top: 0;
 }
-.paper p:last-child {
-  margin-bottom: 0;
+:is(.paper, div.prompt) :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--serif);
+  font-weight: 600;
+  line-height: var(--leading-headings);
 }
-.paper ul,
-.paper ol {
-  margin: 0.4rem 0 0.6rem;
+/* A heading after anything but a heading has more room above it. */
+:is(.paper, div.prompt) > :not(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 1.5em;
+}
+:is(.paper, div.prompt) h1 {
+  font-size: var(--text-h1);
+}
+:is(.paper, div.prompt) h2 {
+  font-size: var(--text-h2);
+}
+:is(.paper, div.prompt) h3 {
+  font-size: var(--text-h3);
+}
+:is(.paper, div.prompt) h4 {
+  font-size: var(--text-h4);
+}
+:is(.paper, div.prompt) h5 {
+  font-size: var(--text-h5);
+}
+:is(.paper, div.prompt) h6 {
+  font-size: var(--text-h6);
+}
+@media (min-width: 50em) {
+  :root {
+    --text-h1: 2.625rem;
+    --text-h2: 2.1875rem;
+    --text-h3: 1.8125rem;
+    --text-h4: 1.5rem;
+  }
+}
+:is(.paper, div.prompt) :is(ul, ol) {
   padding-left: 1.3rem;
+}
+:is(.paper, div.prompt) li + li {
+  margin-top: 0.25rem;
 }
 :is(.paper, div.prompt) code {
   font-family: var(--mono);
-  font-size: 0.9em;
+  font-size: var(--text-code);
   background: var(--wash);
   padding: 0.05rem 0.28rem;
   border-radius: 4px;
@@ -612,10 +634,9 @@ button.primary kbd {
 }
 :is(.paper, div.prompt) table {
   border-collapse: collapse;
-  margin: 0.9rem 0;
   font-family: var(--serif);
-  font-size: 1.05rem;
-  line-height: 1.4;
+  font-size: var(--parameter-text);
+  line-height: 1.5;
 }
 :is(.paper, div.prompt) th,
 :is(.paper, div.prompt) td {
@@ -634,20 +655,21 @@ button.primary kbd {
   color: var(--muted);
 }
 :is(.paper, div.prompt) blockquote {
-  margin: 0.9rem 0;
   padding-left: 1rem;
   border-left: 3px solid var(--line);
   color: var(--muted);
 }
 /* GitHub's alerts: a note, a tip, something important, a warning, a caution. */
 :is(.paper, div.prompt) .markdown-alert {
-  margin: 0.9rem 0;
   padding: 0.6rem 0.9rem;
   border-left: 3px solid var(--faint);
   border-radius: 0 var(--parameter-radius) var(--parameter-radius) 0;
   background: var(--wash);
 }
-:is(.paper, div.prompt) .markdown-alert > :last-child {
+:is(.paper, div.prompt) .markdown-alert > * + * {
+  margin-top: 0.5rem;
+}
+:is(.paper, div.prompt) .markdown-alert > :is(p, ul, ol) {
   margin-bottom: 0;
 }
 :is(.paper, div.prompt) .markdown-alert-title {
@@ -665,9 +687,6 @@ button.primary kbd {
 }
 :is(.paper, div.prompt) :is(.markdown-alert-warning, .markdown-alert-caution) .markdown-alert-title {
   color: var(--ink);
-}
-:is(.paper, div.prompt) dl {
-  margin: 0.9rem 0;
 }
 :is(.paper, div.prompt) dt {
   font-weight: 600;

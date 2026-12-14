@@ -13,6 +13,7 @@ const VARIABLES = [
   "--parameter-mono",
   "--parameter-radius",
   "--parameter-gap",
+  "--parameter-text",
 ];
 
 export default function StyleChecks() {
