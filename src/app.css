@@ -2190,12 +2190,6 @@ kbd {
   color: var(--ui-faint);
 }
 
-.topic-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
 .topic-row {
   position: relative;
   border-radius: 6px;
@@ -2242,24 +2236,6 @@ kbd {
 .drop-end {
   position: relative;
   height: 10px;
-}
-
-.grip,
-.grip-space {
-  flex: none;
-  width: 8px;
-  height: 14px;
-}
-
-.grip {
-  opacity: 0;
-  cursor: grab;
-  background-image: radial-gradient(circle, var(--ui-faint) 1px, transparent 1.2px);
-  background-size: 4px 4px;
-}
-
-.topic-row:hover .grip {
-  opacity: 1;
 }
 
 .flag {
@@ -2476,33 +2452,25 @@ kbd {
 
 /* Charts: thin marks, a quiet grid, text in the page's inks. */
 
-.curve,
-.timeline {
+.curve {
   margin: 0;
 }
 
-.curve svg,
-.timeline svg {
+.curve svg {
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
 }
 
-.curve .grid,
-.timeline .grid {
+.curve .grid {
   stroke: var(--ui-line);
   stroke-width: 1;
 }
 
-.curve .axis,
-.timeline .axis {
+.curve .axis {
   font: 10px var(--ui);
   fill: var(--ui-faint);
-}
-
-.timeline .axis.label {
-  fill: var(--ui-muted);
 }
 
 .curve .target {
@@ -2512,8 +2480,7 @@ kbd {
   opacity: 0.7;
 }
 
-.curve .now,
-.timeline .now {
+.curve .now {
   stroke: var(--ui-faint);
   stroke-width: 1;
 }
@@ -2568,45 +2535,6 @@ kbd {
   margin: 8px 0;
   font-size: 12px;
   color: var(--ui-faint);
-}
-
-.timeline .scope {
-  stroke: var(--ui-muted);
-  stroke-width: 1;
-  stroke-dasharray: 2 3;
-}
-
-.timeline .learned {
-  fill: none;
-  stroke: var(--ui-accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-
-.timeline .held {
-  fill: none;
-  stroke: var(--st-learning);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-
-.timeline .projected {
-  stroke: var(--ui-accent);
-  stroke-width: 2;
-  stroke-dasharray: 4 4;
-  opacity: 0.6;
-}
-
-.timeline .finish {
-  fill: var(--ui-bg);
-  stroke: var(--ui-accent);
-  stroke-width: 2;
-}
-
-.timeline .milestone {
-  stroke: var(--warn);
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
 }
 
 .legend {
@@ -2751,25 +2679,10 @@ kbd {
 
 /* The outline: nested sections, after Obsidian's file tree. */
 
-.outline-tree {
-  margin: 0 0 24px;
-}
-
 .tree {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-
-.tree .tree {
-  margin-left: 11px;
-  padding-left: 10px;
-  border-left: 1px solid var(--ui-line);
-}
-
-.tree-folder:hover > .tree > .tree-folder,
-.tree-folder:hover > .tree {
-  border-left-color: color-mix(in srgb, var(--ui-ink) 22%, transparent);
 }
 
 .tree-head {
@@ -2794,26 +2707,12 @@ kbd {
   color: var(--ui-faint);
 }
 
-.tree-pie {
-  display: grid;
-  color: var(--ui-accent);
-}
-
-.tree-pie svg {
-  width: 14px;
-  height: 14px;
-}
-
 .tree-count {
   margin-left: auto;
   font-weight: 400;
   font-size: 12px;
   color: var(--ui-faint);
   font-variant-numeric: tabular-nums;
-}
-
-.tree-leaf .topic-main {
-  padding-left: 22px;
 }
 
 .crumbs {
@@ -2963,4 +2862,504 @@ kbd {
 .sidebar-foot .side-item + .side-item,
 .sidebar-foot .add + .side-item {
   margin-top: 2px;
+}
+
+/* The topic list, after Linear: sticky group headers, dense rows, icons for where a topic
+   stands and how much it matters, and rows that drag. */
+
+.topic-list {
+  margin: 0 0 32px;
+}
+
+.topic-list.dragging,
+.topic-list.dragging * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.topic-group {
+  margin: 0 0 6px;
+}
+
+.group-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -8px;
+  background: var(--ui-bg);
+}
+
+.group-head button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--ui-hover);
+  font: 600 12px / 1 var(--ui);
+  color: var(--ui-ink);
+}
+
+.group-name {
+  font-weight: 600;
+}
+
+.group-count {
+  font-weight: 400;
+  color: var(--ui-faint);
+}
+
+.group-rows {
+  padding: 2px 0 6px;
+}
+
+.group-empty {
+  margin: 0;
+  padding: 8px 28px;
+  font-size: 12px;
+  color: var(--ui-faint);
+}
+
+.topic-row {
+  position: relative;
+}
+
+.topic-row.lifting {
+  opacity: 0.4;
+}
+
+.topic-row.faint .topic-title {
+  color: var(--ui-faint);
+}
+
+.topic-main {
+  height: 36px;
+  gap: 10px;
+  padding: 0 8px;
+}
+
+.topic-row.drop-before::before {
+  top: -1px;
+}
+
+/* Status, as Linear draws it. */
+
+.state {
+  flex: none;
+}
+
+.state-ring {
+  fill: none;
+  stroke: var(--ui-faint);
+  stroke-width: 1.5;
+}
+
+.state-new .state-ring {
+  stroke: var(--ui-muted);
+}
+
+.state-locked .state-ring,
+.state-later .state-ring {
+  stroke-dasharray: 2.2 2;
+}
+
+.state-learning .state-ring {
+  stroke: var(--warn);
+}
+
+.state-learning .state-fill {
+  fill: var(--warn);
+}
+
+.state-retained .state-ring {
+  fill: var(--ui-accent);
+  stroke: var(--ui-accent);
+}
+
+.state-check {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.state-due .state-ring {
+  stroke: var(--p2);
+}
+
+.state-due .state-fill {
+  fill: var(--p2);
+}
+
+/* Priority, as Linear draws it. */
+
+.prio {
+  flex: none;
+}
+
+.prio-bar {
+  fill: var(--ui-line);
+}
+
+.prio-bar.on {
+  fill: var(--ui-muted);
+}
+
+.prio-2 .prio-bar.on {
+  fill: var(--p2);
+}
+
+.prio-3 .prio-bar.on {
+  fill: var(--p3);
+}
+
+.prio-box {
+  fill: var(--p1);
+}
+
+.prio-mark {
+  stroke: #fff;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.prio-dot {
+  fill: #fff;
+}
+
+.prio-none {
+  fill: var(--ui-faint);
+}
+
+.diamond {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border-radius: 1.5px;
+  background: var(--ui-accent);
+}
+
+.diamond.empty {
+  background: none;
+  border: 1.5px solid var(--ui-faint);
+  width: 7px;
+  height: 7px;
+}
+
+.diamond.small {
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  display: inline-block;
+  vertical-align: 1px;
+}
+
+.group-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+  padding-bottom: 4px;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+.group-by select {
+  font: 500 12px var(--ui);
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 0.5px solid var(--ui-line);
+  background: var(--ui-pop);
+  color: var(--ui-ink);
+}
+
+/* Sections, as Obsidian's file tree. */
+
+.tree.nested {
+  margin-left: 15px;
+  padding-left: 8px;
+  border-left: 1px solid var(--ui-line);
+}
+
+.tree-folder:hover > .tree.nested {
+  border-left-color: color-mix(in srgb, var(--ui-ink) 24%, transparent);
+}
+
+.tree-head {
+  height: 30px;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.folder {
+  flex: none;
+  fill: none;
+  stroke: var(--ui-muted);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.tree-name {
+  font-weight: 600;
+}
+
+.tree-bar {
+  margin-left: auto;
+  width: 56px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ui-on);
+  overflow: hidden;
+}
+
+.tree-bar span {
+  display: block;
+  height: 100%;
+  background: var(--ui-accent);
+}
+
+.tree-count {
+  margin-left: 8px;
+  min-width: 28px;
+  text-align: right;
+}
+
+/* Progress, after Linear's project overview. */
+
+.progress-view {
+  margin: 0 0 32px;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin: 4px 0 20px;
+  border: 0.5px solid var(--ui-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 4px;
+  padding: 12px 14px;
+  border-left: 0.5px solid var(--ui-line);
+}
+
+.figure:first-child {
+  border-left: none;
+}
+
+.figure dt {
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+
+.figure dd {
+  margin: 0;
+  font: 600 18px / 1.2 var(--ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.figure small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ui-faint);
+}
+
+.chart-card {
+  padding: 14px 16px 10px;
+  margin: 0 0 20px;
+  border: 0.5px solid var(--ui-line);
+  border-radius: 10px;
+}
+
+.chart-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.chart-card-head h2 {
+  margin: 0;
+  font: 600 13px / 1.3 var(--ui);
+}
+
+.chart-card .legend {
+  margin: 0;
+}
+
+.chart-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 180px;
+  text-align: center;
+}
+
+.chart-none p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ui-muted);
+}
+
+.chart-none span {
+  font-size: 12px;
+  color: var(--ui-faint);
+}
+
+.burnup {
+  margin: 0;
+}
+
+.burnup svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.burnup .axis {
+  font: 10px var(--ui);
+  fill: var(--ui-faint);
+}
+
+.burnup .today-label {
+  fill: var(--ui-muted);
+}
+
+.scope-band {
+  fill: var(--ui-hover);
+}
+
+.scope-line {
+  stroke: var(--ui-faint);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.burnup .tick {
+  stroke: var(--ui-line);
+}
+
+.learned-area {
+  fill: color-mix(in srgb, var(--ui-accent) 22%, transparent);
+}
+
+.learned-line {
+  fill: none;
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+}
+
+.held-line {
+  fill: none;
+  stroke: var(--st-learning);
+  stroke-width: 2;
+}
+
+.burnup .projected {
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+  stroke-dasharray: 4 4;
+  opacity: 0.7;
+}
+
+.burnup .finish {
+  fill: var(--ui-bg);
+  stroke: var(--ui-accent);
+  stroke-width: 2;
+}
+
+.burnup .today {
+  stroke: var(--ui-muted);
+  stroke-width: 1;
+}
+
+.mark-line {
+  stroke: var(--ui-faint);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.mark-diamond {
+  fill: var(--ui-accent);
+  stroke: var(--ui-bg);
+  stroke-width: 1.5;
+}
+
+.milestone-list h2 {
+  margin: 0 0 6px;
+  font: 600 12px / 1.3 var(--ui);
+  color: var(--ui-muted);
+}
+
+.milestone-line {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.milestone-line:hover {
+  background: var(--ui-hover);
+}
+
+.milestone-line-title {
+  font-weight: 500;
+}
+
+.milestone-line-date {
+  color: var(--ui-faint);
+  font-size: 12px;
+}
+
+.milestone-line-bar {
+  margin-left: auto;
+  width: 120px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ui-on);
+  overflow: hidden;
+}
+
+.milestone-line-bar span {
+  display: block;
+  height: 100%;
+  background: var(--ui-accent);
+}
+
+.milestone-line-percent {
+  width: 36px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.milestone-line .standing {
+  margin-left: 0;
+  width: 76px;
+  text-align: right;
 }

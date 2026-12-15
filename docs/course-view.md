@@ -266,7 +266,7 @@ What the specification would fix is the file and its keys, and what `later`, `kn
 
 ## What gets built first
 
-Built so far: the study file with priority, order, Later, Known, notes, milestones, and per-course priority, new topics, minutes, and retention; the scheduler honouring them, with retention raised by priority and Ready milestones timing reviews to their dates; the page with List, Outline, Timeline, and Map; the detail panel with the retention curve; and the palette with its keys. Known asks a topic's questions without its lesson, and is learned the usual way, by passing them; a shorter check is still to come.
+Built so far: the study file with priority, order, Later, Known, notes, milestones, and per-course priority, new topics, minutes, and retention; the scheduler honouring them, with retention raised by priority and Ready milestones timing reviews to their dates; the page with a List grouped by status, priority, section, or milestone, Progress, and Map; the detail panel with the retention curve; and the palette with its keys. Known asks a topic's questions without its lesson, and is learned the usual way, by passing them; a shorter check is still to come.
 
 1. The study file, read and written, with `order`, `later`, `known`, and milestones; the scheduler honouring them.
 2. The page: the header line, the list grouped by status with drag to reorder and priority, the detail panel with the retention curve, and the command palette with its keys.

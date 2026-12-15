@@ -29,30 +29,24 @@ import type {
   TopicChoice,
   TopicHistory,
 } from "../types";
-import { PrereqMap, RetentionCurve, Sparkline, TimelineChart } from "./charts";
+import { PrereqMap, RetentionCurve } from "./charts";
 import { Pie } from "./icons";
 import type { Command } from "./Palette";
+import { ProgressView } from "./ProgressView";
 import { endOfDay, milestoneProgress, project, type Standing, shortDate } from "./progress";
 import { Problems } from "./Sidebar";
 import { until } from "./shared";
+import { type Drop, GROUP_BY, type GroupBy, label, TopicList } from "./TopicList";
 
-type View = "list" | "outline" | "timeline" | "map";
-const VIEWS: View[] = ["list", "outline", "timeline", "map"];
-const VIEW_NAME: Record<View, string> = { list: "List", outline: "Outline", timeline: "Timeline", map: "Map" };
+type View = "list" | "progress" | "map";
+const VIEWS: View[] = ["list", "progress", "map"];
+const VIEW_NAME: Record<View, string> = { list: "List", progress: "Progress", map: "Map" };
 const STANDING: Record<Standing, string> = {
   done: "Done",
   "on-track": "On track",
   "at-risk": "At risk",
   "off-track": "Off track",
   unknown: "No pace yet",
-};
-
-type Group = "next" | "learning" | "learned" | "later";
-const GROUP_NAME: Record<Group, string> = {
-  next: "Up next",
-  learning: "Learning",
-  learned: "Learned",
-  later: "Later",
 };
 
 export function Course({
@@ -97,41 +91,28 @@ export function Course({
   const isLater = useCallback((topic: string) => choice(topic).state === "later", [choice]);
   const priorityOf = useCallback((topic: string) => choice(topic).priority ?? 4, [choice]);
 
-  const groupOf = useCallback(
-    (topic: TopicCard): Group => {
-      if (isLater(topic.id)) return "later";
-      // A locked topic is simply further along the plan: it is in Up next, waiting.
-      if (topic.status === "locked" || topic.status === "new") return "next";
-      if (topic.status === "learning") return "learning";
-      return "learned";
-    },
-    [isLater],
-  );
-  // Every group in its order: Up next and Locked as the learner ranked them, the rest as the author wrote them.
-  const groups = useMemo(() => {
+  // Up next: what is still to be taught, locked or not, in the learner's order. What you know
+  // comes first, as it is checked before anything new is taught, and what a topic needs always
+  // comes before it.
+  const upNext = useMemo(() => {
     const ranked = study?.ranked ?? topics.map((topic) => topic.id);
     const order = new Map(ranked.map((topic, index) => [topic, index]));
-    const out = new Map<Group, TopicCard[]>();
-    for (const topic of topics) out.set(groupOf(topic), [...(out.get(groupOf(topic)) ?? []), topic]);
-    const next = out.get("next");
-    if (next) {
-      // What you know comes first: it is checked before anything new is taught.
-      const known = (topic: TopicCard) => (study?.topics[topic.id]?.state === "known" ? 0 : 1);
-      next.sort((left, right) => known(left) - known(right) || (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
-      const placed = withNeeds(
-        next.map((topic) => topic.id),
-        byId,
-      );
-      out.set(
-        "next",
-        placed.map((topicId) => byId.get(topicId) as TopicCard),
-      );
-    }
-    return (["learning", "next", "learned", "later"] as Group[])
-      .filter((name) => out.get(name)?.length)
-      .map((name) => [name, out.get(name) as TopicCard[]] as const);
-  }, [byId, groupOf, study, topics]);
-  const flat = useMemo(() => groups.flatMap(([, list]) => list), [groups]);
+    const known = (topic: TopicCard) => (study?.topics[topic.id]?.state === "known" ? 0 : 1);
+    const next = topics
+      .filter((topic) => !isLater(topic.id) && (topic.status === "new" || topic.status === "locked"))
+      .sort((left, right) => known(left) - known(right) || (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
+    return withNeeds(
+      next.map((topic) => topic.id),
+      byId,
+    ).map((topicId) => byId.get(topicId) as TopicCard);
+  }, [byId, isLater, study, topics]);
+  const [groupBy, setGroupBy] = useState<GroupBy>(
+    () => (localStorage.getItem("para.groupBy") as GroupBy | null) ?? "status",
+  );
+  const chooseGroup = (value: GroupBy) => {
+    setGroupBy(value);
+    localStorage.setItem("para.groupBy", value);
+  };
 
   const inScope = topics.filter((topic) => !isLater(topic.id));
   const learned = inScope.filter((topic) => topic.learnedAt != null);
@@ -167,35 +148,39 @@ export function Course({
     }, fail);
   const saveMilestones = (list: Milestone[]) => setMilestones(id, list).then(changed, fail);
 
-  // Up next in a new order. A topic moved next to one of another priority takes that priority.
-  const reorder = async (moving: string, before: string | null) => {
-    const next = (groups.find(([name]) => name === "next")?.[1] ?? [])
-      .map((topic) => topic.id)
-      .filter((one) => one !== moving);
-    const at = before == null ? next.length : next.indexOf(before);
-    next.splice(at < 0 ? next.length : at, 0, moving);
-    const place = next.indexOf(moving);
-    const neighbour = next[place + 1] ?? next[place - 1];
+  // A topic moved: before another, or to the end, and into a priority. The order is the
+  // learner's within each priority, so a topic moved among others of another priority takes theirs.
+  const move = async (moving: string, before: string | null, priority?: number) => {
+    const ranked = (study?.ranked ?? topics.map((topic) => topic.id)).filter((one) => one !== moving);
+    const into = priority ?? (before ? priorityOf(before) : priorityOf(moving));
+    let at = before == null ? -1 : ranked.indexOf(before);
+    if (at < 0) {
+      // To the end of its priority: after the last topic that has it.
+      const lastOf = ranked.reduce((last, one, index) => (priorityOf(one) === into ? index : last), -1);
+      at = lastOf + 1;
+    }
+    ranked.splice(at, 0, moving);
     try {
-      if (neighbour && priorityOf(neighbour) !== priorityOf(moving)) {
-        await setTopicChoice(id, moving, {
-          ...choice(moving),
-          priority: priorityOf(neighbour) === 4 ? null : priorityOf(neighbour),
-        });
+      if (into !== priorityOf(moving)) {
+        await setTopicChoice(id, moving, { ...choice(moving), priority: into === 4 ? null : into });
       }
       // What it needs comes with it, so the order can always be followed.
-      changed(await setTopicOrder(id, withNeeds(next, byId)));
+      changed(await setTopicOrder(id, withNeeds(ranked, byId)));
     } catch (reason) {
       fail(reason);
     }
   };
+  const moved = (topic: string, drop: Drop) => {
+    if (groupBy === "priority") void move(topic, drop.before, Number(drop.group));
+    else void move(topic, drop.before ?? null);
+  };
   const nudge = (topic: string, by: -1 | 1) => {
-    const next = (groups.find(([name]) => name === "next")?.[1] ?? []).map((one) => one.id);
+    const next = upNext.map((one) => one.id);
     const at = next.indexOf(topic);
     if (at < 0) return;
     const target = at + by;
     if (target < 0 || target >= next.length) return;
-    void reorder(topic, by < 0 ? next[target] : (next[target + 1] ?? null));
+    void move(topic, by < 0 ? next[target] : (next[target + 1] ?? null));
   };
 
   // The page's commands, each with its key.
@@ -265,12 +250,16 @@ export function Course({
     const target = event.target as HTMLElement | null;
     if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
     if (target?.closest("input, textarea, select, [contenteditable], [role=dialog], .card")) return;
-    const index = selected ? flat.findIndex((topic) => topic.id === selected) : -1;
+    // The topics in the order they are on screen.
+    const flat = [...document.querySelectorAll<HTMLElement>(".topic-list [data-topic]")].map(
+      (element) => element.dataset.topic ?? "",
+    );
+    const index = selected ? flat.indexOf(selected) : -1;
     const select = (at: number) => {
       const topic = flat[Math.max(0, Math.min(flat.length - 1, at))];
       if (topic) {
-        setSelected(topic.id);
-        document.querySelector(`[data-topic="${CSS.escape(topic.id)}"]`)?.scrollIntoView({ block: "nearest" });
+        setSelected(topic);
+        document.querySelector(`[data-topic="${CSS.escape(topic)}"]`)?.scrollIntoView({ block: "nearest" });
       }
     };
     const key = event.key;
@@ -414,48 +403,48 @@ export function Course({
             <span className="tabs-key">
               <kbd>V</kbd>
             </span>
+            {view === "list" ? (
+              <label className="group-by">
+                <span>Group by</span>
+                <select value={groupBy} onChange={(event) => chooseGroup(event.target.value as GroupBy)}>
+                  {GROUP_BY.map((one) => (
+                    <option key={one.value} value={one.value}>
+                      {one.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
           </div>
 
-          {view === "list"
-            ? groups.map(([name, list]) => (
-                <TopicGroup
-                  key={name}
-                  name={name}
-                  topics={list}
-                  selected={selected}
-                  priorityOf={priorityOf}
-                  targetOf={targetOf}
-                  isKnown={isKnown}
-                  milestones={milestones}
-                  onSelect={(topic) => {
-                    setSelected(topic);
-                    setDetail(true);
-                  }}
-                  onDrop={name === "next" ? (moving, before) => void reorder(moving, before) : undefined}
-                />
-              ))
-            : null}
-          {view === "outline" ? (
-            <Outline
+          {view === "list" ? (
+            <TopicList
               course={id}
               topics={topics}
+              groupBy={groupBy}
+              upNext={upNext}
               selected={selected}
               priorityOf={priorityOf}
               targetOf={targetOf}
               isLater={isLater}
+              isKnown={isKnown}
+              milestones={milestones}
               onSelect={(topic) => {
                 setSelected(topic);
                 setDetail(true);
               }}
+              onMove={moved}
             />
           ) : null}
-          {view === "timeline" ? (
-            <TimelineChart
+          {view === "progress" ? (
+            <ProgressView
               topics={inScope}
-              target={courseTarget}
+              targetOf={targetOf}
               now={now}
-              finish={finish.done ? null : finish.at}
-              milestones={milestones.map((milestone) => ({ title: milestone.title, at: endOfDay(milestone.by) }))}
+              finish={finish}
+              milestones={milestones}
+              fallback={study?.newPerDay ?? null}
+              onMilestone={(index) => setGoal({ index })}
             />
           ) : null}
           {view === "map" ? (
@@ -517,236 +506,6 @@ function plain(milestone: MilestoneView): Milestone {
     target: milestone.target,
     recall: milestone.target === "ready" ? (milestone.recall ?? 0.95) : null,
   };
-}
-
-function TopicGroup({
-  name,
-  topics,
-  selected,
-  priorityOf,
-  targetOf,
-  isKnown,
-  milestones,
-  onSelect,
-  onDrop,
-}: {
-  name: Group;
-  topics: TopicCard[];
-  selected: string | null;
-  priorityOf: (topic: string) => number;
-  targetOf: (topic: string) => number;
-  isKnown: (topic: string) => boolean;
-  milestones: MilestoneView[];
-  onSelect: (topic: string) => void;
-  /** Up next takes drops: the topic moved, and the one it now comes before. */
-  onDrop?: (moving: string, before: string | null) => void;
-}) {
-  const [over, setOver] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(name === "learned" && topics.length > 8);
-  return (
-    <section className={`topic-group group-${name}`}>
-      <h2 className="group-head">
-        <button type="button" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>
-          <span className={collapsed ? "caret" : "caret open"} aria-hidden="true" />
-          {GROUP_NAME[name]}
-          <span className="group-count">{topics.length}</span>
-        </button>
-      </h2>
-      {collapsed ? null : (
-        <ul
-          className="topic-rows"
-          onDragOver={(event) => {
-            if (onDrop) event.preventDefault();
-          }}
-          onDrop={(event) => {
-            if (!onDrop) return;
-            event.preventDefault();
-            const moving = event.dataTransfer.getData("text/topic");
-            if (moving) onDrop(moving, over === "end" ? null : over);
-            setOver(null);
-          }}
-          onDragLeave={() => setOver(null)}
-        >
-          {topics.map((topic) => {
-            const priority = priorityOf(topic.id);
-            const mine = milestones.filter((milestone) => milestone.holds.includes(topic.id));
-            return (
-              <li
-                key={topic.id}
-                data-topic={topic.id}
-                className={`topic-row${selected === topic.id ? " on" : ""}${over === topic.id ? " drop-before" : ""}${topic.status === "locked" ? " locked" : ""}`}
-                draggable={Boolean(onDrop)}
-                onDragStart={(event) => {
-                  event.dataTransfer.setData("text/topic", topic.id);
-                  event.dataTransfer.effectAllowed = "move";
-                }}
-                onDragOver={() => onDrop && setOver(topic.id)}
-              >
-                <button type="button" className="topic-main" onClick={() => onSelect(topic.id)}>
-                  {onDrop ? <span className="grip" aria-hidden="true" /> : <span className="grip-space" />}
-                  <span
-                    className={`flag p${priority}`}
-                    title={`Priority ${priority}`}
-                    role="img"
-                    aria-label={`Priority ${priority}`}
-                  />
-                  <span className="topic-title">{topic.title}</span>
-                  {isKnown(topic.id) && topic.learnedAt == null ? <span className="chip known">Checking</span> : null}
-                  {mine.map((milestone) => (
-                    <span key={milestone.title} className="chip">
-                      {milestone.title}
-                    </span>
-                  ))}
-                  <span className="topic-data">
-                    {topic.answers || topic.learnedAt ? (
-                      <Sparkline values={topic.recent} target={targetOf(topic.id)} />
-                    ) : null}
-                    <span className="topic-value">
-                      {topic.recall != null && topic.learnedAt != null ? `${Math.round(topic.recall * 100)}%` : ""}
-                    </span>
-                    <span className="topic-when">{when(topic)}</span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-          {onDrop ? (
-            <li className={over === "end" ? "drop-end on" : "drop-end"} onDragOver={() => setOver("end")} />
-          ) : null}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** A section's folder name as a heading: `given` is Given, `expected-value` is Expected value. */
-export function label(part: string): string {
-  const words = part.replace(/-/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-interface Folder {
-  path: string;
-  name: string;
-  folders: Folder[];
-  topics: TopicCard[];
-}
-
-/** The course's sections as a tree, in the author's order: each topic in the folder its name says. */
-export function tree(topics: TopicCard[]): Folder {
-  const root: Folder = { path: "", name: "", folders: [], topics: [] };
-  for (const topic of topics) {
-    let at = root;
-    const parts = topic.group ? topic.group.split("/") : [];
-    parts.forEach((part, index) => {
-      const path = parts.slice(0, index + 1).join("/");
-      let next = at.folders.find((folder) => folder.path === path);
-      if (!next) {
-        next = { path, name: part, folders: [], topics: [] };
-        at.folders.push(next);
-      }
-      at = next;
-    });
-    at.topics.push(topic);
-  }
-  return root;
-}
-
-function everyTopic(folder: Folder): TopicCard[] {
-  return [...folder.topics, ...folder.folders.flatMap(everyTopic)];
-}
-
-/** The course as nested sections, after Obsidian's file tree: folders open and close, each
- *  with how much of it is learned, and guides down the left of each level. */
-function Outline({
-  course,
-  topics,
-  selected,
-  priorityOf,
-  targetOf,
-  isLater,
-  onSelect,
-}: {
-  course: string;
-  topics: TopicCard[];
-  selected: string | null;
-  priorityOf: (topic: string) => number;
-  targetOf: (topic: string) => number;
-  isLater: (topic: string) => boolean;
-  onSelect: (topic: string) => void;
-}) {
-  const key = `para.outline.${course}`;
-  const [closed, setClosed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(key) ?? "[]")));
-  const toggle = (path: string) => {
-    const next = new Set(closed);
-    if (next.has(path)) next.delete(path);
-    else next.add(path);
-    setClosed(next);
-    localStorage.setItem(key, JSON.stringify([...next]));
-  };
-  const root = useMemo(() => tree(topics), [topics]);
-  if (!root.folders.length) return <p className="chart-empty">This course has no sections. List shows it in full.</p>;
-  const level = (folder: Folder, depth: number): React.ReactNode => (
-    <ul className="tree" style={{ "--depth": depth } as React.CSSProperties}>
-      {folder.folders.map((child) => {
-        const all = everyTopic(child).filter((topic) => !isLater(topic.id));
-        const learned = all.filter((topic) => topic.learnedAt != null).length;
-        const open = !closed.has(child.path);
-        return (
-          <li key={child.path} className="tree-folder">
-            <button type="button" className="tree-head" aria-expanded={open} onClick={() => toggle(child.path)}>
-              <span className={open ? "caret open" : "caret"} aria-hidden="true" />
-              <span className="tree-pie">
-                <Pie fraction={all.length ? learned / all.length : 0} />
-              </span>
-              <span className="tree-name">{label(child.name)}</span>
-              <span className="tree-count">
-                {learned}/{all.length}
-              </span>
-            </button>
-            {open ? level(child, depth + 1) : null}
-          </li>
-        );
-      })}
-      {folder.topics.map((topic) => {
-        const priority = priorityOf(topic.id);
-        return (
-          <li
-            key={topic.id}
-            data-topic={topic.id}
-            className={`topic-row tree-leaf${selected === topic.id ? " on" : ""}${topic.status === "locked" || isLater(topic.id) ? " locked" : ""}`}
-          >
-            <button type="button" className="topic-main" onClick={() => onSelect(topic.id)}>
-              <span
-                className={`flag p${priority}`}
-                title={`Priority ${priority}`}
-                role="img"
-                aria-label={`Priority ${priority}`}
-              />
-              <span className="topic-title">{topic.title}</span>
-              <span className="topic-data">
-                {topic.answers || topic.learnedAt ? (
-                  <Sparkline values={topic.recent} target={targetOf(topic.id)} />
-                ) : null}
-                <span className="topic-value">
-                  {topic.recall != null && topic.learnedAt != null ? `${Math.round(topic.recall * 100)}%` : ""}
-                </span>
-                <span className="topic-when">{isLater(topic.id) ? "later" : when(topic)}</span>
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
-  return <div className="outline-tree">{level(root, 0)}</div>;
-}
-
-function when(topic: TopicCard): string {
-  if (topic.status === "locked") return "";
-  if (topic.status === "learning") return `${topic.successes} of 3`;
-  if (topic.dueInDays != null) return topic.dueInDays <= 0 ? "due" : `in ${until(topic.dueInDays)}`;
-  return "";
 }
 
 function MilestoneCard({

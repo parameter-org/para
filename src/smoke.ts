@@ -125,12 +125,12 @@ async function places(lines: string[]): Promise<void> {
   [...document.querySelectorAll<HTMLButtonElement>(".priority-pick button")]
     .find((b) => b.textContent?.trim() === "1")
     ?.click();
-  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .flag.p1`), "priority 1 on the row");
+  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .prio-1`), "priority 1 on the row");
   lines.push(`priority: ${topicId} is priority 1`);
   [...document.querySelectorAll<HTMLButtonElement>(".priority-pick button")]
     .find((b) => b.textContent?.trim() === "4")
     ?.click();
-  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .flag.p4`), "priority 4 again");
+  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .prio-4`), "priority 4 again");
 
   // Known: the topic is to be checked, not taught, and says so; then back.
   [...document.querySelectorAll<HTMLButtonElement>(".detail-actions button")]
@@ -224,17 +224,57 @@ async function places(lines: string[]): Promise<void> {
   // Each view draws.
   const tab = (name: string) =>
     [...document.querySelectorAll<HTMLButtonElement>(".tabs button")].find((b) => b.textContent === name)?.click();
-  tab("Outline");
-  await until(() => document.querySelector(".outline-tree, .pane-body .chart-empty"), "the outline");
-  tab("Timeline");
-  await until(() => document.querySelector(".timeline svg"), "the timeline");
+  tab("Progress");
+  await until(() => document.querySelector(".progress-view .figures"), "the progress");
   tab("Map");
   const nodes = await until(() => {
     const found = document.querySelectorAll(".map .node");
     return found.length ? found : null;
   }, "the map");
-  lines.push(`views: outline, timeline, and a map of ${nodes.length} topics`);
+  lines.push(`views: progress, and a map of ${nodes.length} topics`);
   tab("List");
+
+  // Grouped by priority, a row dragged into Urgent becomes priority 1, then back.
+  const groupBy = async (value: string) => {
+    const select = await until(() => document.querySelector<HTMLSelectElement>(".group-by select"), "Group by");
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const dragTo = async (row: HTMLElement, group: string) => {
+    const from = row.getBoundingClientRect();
+    const to = document.querySelector(`[data-sortable="${group}"]`)?.getBoundingClientRect();
+    if (!to) throw new Error(`there is no group ${group} to drop in`);
+    const at = (x: number, y: number, type: string, target: EventTarget) =>
+      target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    const main = row.querySelector(".topic-main") as HTMLElement;
+    at(from.left + 40, from.top + 10, "pointerdown", main);
+    for (let step = 1; step <= 5; step++) {
+      at(from.left + 40, from.top + 10 + ((to.top + to.height - 12 - from.top - 10) * step) / 5, "pointermove", window);
+      await wait(20);
+    }
+    at(from.left + 40, to.top + to.height - 12, "pointerup", window);
+  };
+  await groupBy("priority");
+  const dragged = await until(
+    () => document.querySelector<HTMLElement>('[data-sortable="4"] [data-row]'),
+    "a topic of no priority",
+  );
+  const draggedId = dragged.dataset.topic ?? "";
+  await dragTo(dragged, "1");
+  await until(
+    () => document.querySelector(`[data-sortable="1"] [data-row="${CSS.escape(draggedId)}"]`),
+    "the topic dragged into Urgent",
+  );
+  lines.push(`dragged: ${draggedId} into Urgent`);
+  await dragTo(document.querySelector(`[data-row="${CSS.escape(draggedId)}"]`) as HTMLElement, "4");
+  await until(
+    () => document.querySelector(`[data-sortable="4"] [data-row="${CSS.escape(draggedId)}"]`),
+    "the topic dragged back",
+  );
+  await groupBy("section");
+  await until(() => document.querySelector(".topic-list [data-topic]"), "the list by section");
+  await groupBy("status");
+  await until(() => document.querySelector('[data-sortable="next"]'), "the list by status");
 
   // Practise from the detail starts a session of that topic alone.
   document.querySelector<HTMLButtonElement>(".detail-actions .btn.primary")?.click();
