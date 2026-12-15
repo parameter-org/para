@@ -263,6 +263,39 @@ impl StudyFile {
         topics.into_iter().map(|(id, _)| id.clone()).collect()
     }
 
+    /// The order to teach in: the learner's, with what each topic needs moved
+    /// to just before it, so a locked topic ranked high brings its
+    /// prerequisites forward with it. The learner's own order is unchanged.
+    pub fn teaching_order(&self, course: &Course) -> Vec<String> {
+        let ranked = self.ranked(course);
+        let mut placed = std::collections::BTreeSet::new();
+        let mut out = Vec::new();
+        fn place(
+            id: &str,
+            course: &Course,
+            placed: &mut std::collections::BTreeSet<String>,
+            out: &mut Vec<String>,
+            path: &mut Vec<String>,
+        ) {
+            if placed.contains(id) || path.iter().any(|one| one == id) {
+                return;
+            }
+            path.push(id.to_string());
+            if let Some(topic) = course.topics.get(id) {
+                for need in &topic.requires {
+                    place(need, course, placed, out, path);
+                }
+            }
+            path.pop();
+            placed.insert(id.to_string());
+            out.push(id.to_string());
+        }
+        for id in &ranked {
+            place(id, course, &mut placed, &mut out, &mut Vec::new());
+        }
+        out
+    }
+
     /// The topics a milestone holds, of those `course` has.
     pub fn milestone_topics(&self, milestone: &Milestone, course: &Course) -> Vec<String> {
         course

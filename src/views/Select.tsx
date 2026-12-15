@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "react";
 export interface Option<T> {
   value: T;
   label: string;
+  /** Drawn before the label, in the button and the menu. */
+  icon?: React.ReactNode;
 }
 
 export function Select<T extends string | number | null>({
@@ -89,6 +91,7 @@ export function Select<T extends string | number | null>({
           }
         }}
       >
+        {current?.icon}
         <span>{current?.label}</span>
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
           <path d="M2.5 4l2.5 2.5L7.5 4" />
@@ -109,6 +112,7 @@ export function Select<T extends string | number | null>({
               <span className="select-check" aria-hidden="true">
                 {option.value === value ? "✓" : ""}
               </span>
+              {option.icon}
               {option.label}
             </button>
           ))}

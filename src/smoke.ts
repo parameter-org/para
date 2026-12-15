@@ -122,14 +122,27 @@ async function places(lines: string[]): Promise<void> {
   const topicId = first.dataset.topic ?? "";
   first.querySelector<HTMLButtonElement>(".topic-main")?.click();
   await until(() => document.querySelector(".detail"), "the topic's detail");
-  [...document.querySelectorAll<HTMLButtonElement>(".priority-pick button")]
-    .find((b) => b.textContent?.trim() === "1")
-    ?.click();
+  // A menu's choice, by the name it shows.
+  const choose = async (scope: string, name: string) => {
+    (
+      await until(() => document.querySelector<HTMLButtonElement>(`${scope} .select-button`), `the menu in ${scope}`)
+    ).click();
+    (
+      await until(
+        () =>
+          [...document.querySelectorAll<HTMLButtonElement>(`${scope} .select-menu button`)].find((b) =>
+            b.textContent?.trim().endsWith(name),
+          ),
+        `${name} in the menu`,
+      )
+    ).click();
+  };
+  const shows = (scope: string) =>
+    document.querySelector(`${scope} .select-button`)?.getAttribute("aria-label")?.split(": ").pop();
+  await choose(".detail-field", "Urgent");
   await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .prio-1`), "priority 1 on the row");
   lines.push(`priority: ${topicId} is priority 1`);
-  [...document.querySelectorAll<HTMLButtonElement>(".priority-pick button")]
-    .find((b) => b.textContent?.trim() === "4")
-    ?.click();
+  await choose(".detail-field", "No priority");
   await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .prio-4`), "priority 4 again");
 
   // Known: the topic is to be checked, not taught, and says so; then back.
@@ -161,13 +174,8 @@ async function places(lines: string[]): Promise<void> {
     )
   ).click();
   await until(() => document.querySelector(".course-settings"), "the course settings");
-  [...document.querySelectorAll<HTMLButtonElement>(".course-settings .priority-pick button")]
-    .find((b) => b.textContent?.trim() === "2")
-    ?.click();
-  await until(
-    () => document.querySelector(".course-settings .priority-pick button.on")?.textContent?.trim() === "2",
-    "2 chosen",
-  );
+  await choose(".course-settings", "High");
+  await until(() => shows(".course-settings") === "High", "High chosen");
   document.querySelector<HTMLButtonElement>(".course-settings button[type=submit]")?.click();
   await until(() => !document.querySelector(".course-settings"), "the course settings saved");
   document.querySelector<HTMLButtonElement>(".toolbar .menu > button")?.click();
@@ -182,22 +190,16 @@ async function places(lines: string[]): Promise<void> {
   ).click();
   await until(() => document.querySelector(".course-settings"), "the form again");
   await wait(300);
-  if (document.querySelector(".course-settings .priority-pick button.on")?.textContent?.trim() !== "2") {
-    const shown = [...document.querySelectorAll(".course-settings .priority-pick button")].map(
-      (b) => `${b.textContent?.trim()}${b.classList.contains("on") ? "*" : ""}`,
-    );
-    throw new Error(
-      `priority 2 was not kept: ${shown.join(" ")}; ${document.querySelector(".pane .error")?.textContent ?? "no error"}`,
-    );
+  if (shows(".course-settings") !== "High") {
+    throw new Error(`priority 2 was not kept: the form shows ${shows(".course-settings")}`);
   }
-  [...document.querySelectorAll<HTMLButtonElement>(".course-settings .priority-pick button")]
-    .find((b) => b.textContent?.trim() === "4")
-    ?.click();
+  await choose(".course-settings", "No priority");
   document.querySelector<HTMLButtonElement>(".course-settings button[type=submit]")?.click();
   await until(() => !document.querySelector(".course-settings"), "the course settings put back");
   lines.push("course settings: priority 2 kept, then put back");
 
-  // A milestone, made in its form, shows as a card with where it stands; then it is deleted.
+  // A milestone, made with a name and a date, opens on its own page; a topic is added to it, and
+  // it shows under its course in the sidebar; then it is deleted.
   document.querySelector<HTMLButtonElement>(".add-goal")?.click();
   const title = await until(
     () => document.querySelector<HTMLInputElement>(".milestone-form .form-title"),
@@ -206,32 +208,61 @@ async function places(lines: string[]): Promise<void> {
   type(title, "Smoke");
   await wait(50);
   document.querySelector<HTMLButtonElement>(".milestone-form button[type=submit]")?.click();
-  const card = await until(() => document.querySelector<HTMLButtonElement>(".milestone"), "the milestone card");
-  lines.push(
-    `milestone: ${card.querySelector(".milestone-title")?.textContent}, ${card.querySelector(".standing")?.textContent}`,
+  await until(() => document.querySelector(".milestone-page"), "the milestone's page");
+  (await until(() => document.querySelector<HTMLButtonElement>("[data-add-topics]"), "Add topics")).click();
+  (await until(() => document.querySelector<HTMLButtonElement>(".add-topics-list button"), "a topic to add")).click();
+  const held = await until(() => {
+    const found = document.querySelectorAll(".topic-list [data-topic]");
+    return found.length ? found : null;
+  }, "the milestone's topics");
+  await until(() => document.querySelector('[data-side-milestone="Smoke"]'), "the milestone in the sidebar");
+  lines.push(`milestone: Smoke, with ${held.length} topic${held.length === 1 ? "" : "s"}, under its course`);
+  [...document.querySelectorAll<HTMLButtonElement>(".milestone-actions button")]
+    .find((b) => b.textContent === "Edit")
+    ?.click();
+  (
+    await until(
+      () =>
+        [...document.querySelectorAll<HTMLButtonElement>(".milestone-form button")].find(
+          (b) => b.textContent === "Delete",
+        ),
+      "Delete in the form",
+    )
+  ).click();
+  await until(
+    () => !document.querySelector(".milestone-page") && !document.querySelector("[data-milestone]"),
+    "the milestone deleted",
   );
-  card.click();
-  const remove = await until(
-    () =>
-      [...document.querySelectorAll<HTMLButtonElement>(".milestone-form button")].find(
-        (b) => b.textContent === "Delete",
-      ),
-    "Delete in the form",
-  );
-  remove.click();
-  await until(() => !document.querySelector(".milestone"), "the milestone deleted");
+
+  // A locked topic dragged to the top of Up next stays there.
+  const upRows = () => [...document.querySelectorAll<HTMLElement>('[data-sortable="next"] [data-row]')];
+  const last = upRows().at(-1);
+  if (last && upRows().length > 1) {
+    const lastId = last.dataset.row ?? "";
+    const top = upRows()[0].getBoundingClientRect();
+    const from = last.getBoundingClientRect();
+    const fire = (x: number, y: number, kind: string, target: EventTarget) =>
+      target.dispatchEvent(new PointerEvent(kind, { bubbles: true, clientX: x, clientY: y, button: 0 }));
+    fire(from.left + 40, from.top + 10, "pointerdown", last.querySelector(".topic-main") as HTMLElement);
+    for (let step = 1; step <= 5; step++) {
+      fire(from.left + 40, from.top + 10 + ((top.top + 4 - from.top - 10) * step) / 5, "pointermove", window);
+      await wait(20);
+    }
+    fire(from.left + 40, top.top + 4, "pointerup", window);
+    await until(() => upRows()[0]?.dataset.row === lastId, "the dragged topic first in Up next");
+    lines.push(`reordered: ${lastId} to the top of Up next`);
+  }
 
   // Each view draws.
   const tab = (name: string) =>
     [...document.querySelectorAll<HTMLButtonElement>(".tabs button")].find((b) => b.textContent === name)?.click();
-  tab("Progress");
-  await until(() => document.querySelector(".progress-view .figures"), "the progress");
+  await until(() => document.querySelector(".progress-view .figures"), "the progress, on the course page");
   tab("Map");
   const nodes = await until(() => {
     const found = document.querySelectorAll(".map .node");
     return found.length ? found : null;
   }, "the map");
-  lines.push(`views: progress, and a map of ${nodes.length} topics`);
+  lines.push(`views: progress on the page, and a map of ${nodes.length} topics`);
   tab("List");
 
   // Grouped by priority, a row dragged into Urgent becomes priority 1, then back.

@@ -1,20 +1,12 @@
-// A course's progress, after Linear's project overview: the numbers in a row, then topics
-// learned over time against the course's size, carried forward at your pace to the expected
-// finish, with each milestone a diamond on the way, and the milestones listed below.
+// A course's progress, after Linear's project overview: the numbers in a row, then, once
+// something is learned, topics learned over time against the course's size, carried forward
+// at your pace to the expected finish, with each milestone a diamond on the way.
 
 import { useMemo, useState } from "react";
 import type { MilestoneView, TopicCard } from "../types";
-import { endOfDay, milestoneProgress, type Projection, paceOver, type Standing, shortDate } from "./progress";
+import { endOfDay, type Projection, paceOver, shortDate } from "./progress";
 
 const DAY = 86_400;
-
-const STANDING: Record<Standing, string> = {
-  done: "Done",
-  "on-track": "On track",
-  "at-risk": "At risk",
-  "off-track": "Off track",
-  unknown: "No pace yet",
-};
 
 export function ProgressView({
   topics,
@@ -22,8 +14,6 @@ export function ProgressView({
   now,
   finish,
   milestones,
-  fallback,
-  onMilestone,
 }: {
   /** The topics in scope: every one but those set aside for later. */
   topics: TopicCard[];
@@ -31,8 +21,6 @@ export function ProgressView({
   now: number;
   finish: Projection;
   milestones: MilestoneView[];
-  fallback: number | null;
-  onMilestone: (index: number) => void;
 }) {
   const learned = topics.filter((topic) => topic.learnedAt != null);
   const held = learned.filter((topic) => (topic.recall ?? 0) >= targetOf(topic.id)).length;
@@ -59,52 +47,18 @@ export function ProgressView({
         />
       </dl>
 
-      <section className="chart-card">
-        <header className="chart-card-head">
-          <h2>Learned over time</h2>
-          {learned.length ? (
+      {learned.length ? (
+        <section className="chart-card">
+          <header className="chart-card-head">
+            <h2>Learned over time</h2>
             <div className="legend">
               <span className="swatch scope">Topics</span>
               <span className="swatch learned">Learned</span>
               <span className="swatch held">Held above target</span>
               {finish.at && !finish.done ? <span className="swatch projected">At your pace</span> : null}
             </div>
-          ) : null}
-        </header>
-        {learned.length ? (
+          </header>
           <BurnUp topics={topics} targetOf={targetOf} now={now} finish={finish} milestones={milestones} />
-        ) : (
-          <div className="chart-none">
-            <p>No topics learned yet</p>
-            <span>Learned topics show here, with when you should finish at your pace.</span>
-          </div>
-        )}
-      </section>
-
-      {milestones.length ? (
-        <section className="milestone-list">
-          <h2>Milestones</h2>
-          {milestones.map((milestone, index) => {
-            const progress = milestoneProgress(milestone, topics, now, fallback);
-            const fraction = progress.total ? progress.learned / progress.total : 0;
-            return (
-              <button
-                type="button"
-                key={`${milestone.title} ${milestone.by}`}
-                className={`milestone-line standing-${progress.standing}`}
-                onClick={() => onMilestone(index)}
-              >
-                <span className="diamond" aria-hidden="true" />
-                <span className="milestone-line-title">{milestone.title}</span>
-                <span className="milestone-line-date">{shortDate(endOfDay(milestone.by))}</span>
-                <span className="milestone-line-bar" aria-hidden="true">
-                  <span style={{ width: `${fraction * 100}%` }} />
-                </span>
-                <span className="milestone-line-percent">{Math.round(fraction * 100)}%</span>
-                <span className="standing">{STANDING[progress.standing]}</span>
-              </button>
-            );
-          })}
         </section>
       ) : null}
     </div>

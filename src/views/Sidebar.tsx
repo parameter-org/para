@@ -4,7 +4,7 @@
 import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { explain, libraryAdd, libraryAddExample, listExamples } from "../api";
-import type { CourseEntry, CourseView, Diagnostic, Example } from "../types";
+import type { CourseEntry, CourseView, Diagnostic, Example, MilestoneView } from "../types";
 import { GearIcon, Pie, PlusIcon } from "./icons";
 
 export function Sidebar({
@@ -17,7 +17,15 @@ export function Sidebar({
   onLibraryChanged,
   settings,
   onSettings,
+  milestones,
+  milestone,
+  onMilestone,
 }: {
+  /** Each course's milestones, by course id. */
+  milestones: Map<string, MilestoneView[]>;
+  /** The milestone open, by its title. */
+  milestone: string | null;
+  onMilestone: (course: string, title: string) => void;
   /** The root of the course shown. */
   chosen: string | null;
   /** Settings is shown. */
@@ -47,7 +55,7 @@ export function Sidebar({
           const topics = courses.find((one) => one.id === entry.id)?.topics ?? [];
           const learned = topics.filter((topic) => topic.learnedAt != null).length;
           const due = dueBy.get(entry.id) ?? 0;
-          const on = chosen === entry.root;
+          const on = chosen === entry.root && milestone == null;
           return (
             <li key={entry.root}>
               <button
@@ -67,6 +75,34 @@ export function Sidebar({
                   <span className="side-count">{due}</span>
                 ) : null}
               </button>
+              {(milestones.get(entry.id) ?? []).length ? (
+                <ul className="side-list side-sub">
+                  {(milestones.get(entry.id) ?? []).map((one) => {
+                    const learnedIn = one.holds.filter((topic) =>
+                      topics.some((card) => card.id === topic && card.learnedAt != null),
+                    ).length;
+                    const here = chosen === entry.root && milestone === one.title;
+                    return (
+                      <li key={one.title}>
+                        <button
+                          type="button"
+                          className={here ? "side-item sub on" : "side-item sub"}
+                          data-side-milestone={one.title}
+                          onClick={() => onMilestone(entry.id || entry.root, one.title)}
+                        >
+                          <span className="side-icon">
+                            <span className="diamond small" aria-hidden="true" />
+                          </span>
+                          <span className="side-label">{one.title}</span>
+                          <span className="side-count">
+                            {one.holds.length ? `${Math.round((learnedIn / one.holds.length) * 100)}%` : ""}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
             </li>
           );
         })}

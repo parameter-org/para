@@ -72,15 +72,6 @@ describe("layers", () => {
   });
 });
 
-describe("withNeeds", async () => {
-  const { withNeeds } = await import("./Course");
-  it("moves what a topic needs to just before it, and leaves the rest in order", () => {
-    const byId = new Map([topic("a", null), topic("b", null, ["a"]), topic("c", null)].map((one) => [one.id, one]));
-    expect(withNeeds(["b", "c", "a"], byId)).toEqual(["a", "b", "c"]);
-    expect(withNeeds(["c", "a", "b"], byId)).toEqual(["c", "a", "b"]);
-  });
-});
-
 describe("a Ready milestone", () => {
   it("is done only once every topic would be recalled well enough on the day", () => {
     const learnedAll = [topic("a", 2), topic("b", 3)];

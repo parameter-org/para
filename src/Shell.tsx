@@ -5,9 +5,9 @@
 
 import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { explain, libraryAdd, queueView, studyBy } from "./api";
+import { courseStudy, explain, libraryAdd, queueView, studyBy } from "./api";
 import { Session } from "./Session";
-import type { CourseEntry, CourseView, QueueView } from "./types";
+import type { CourseEntry, CourseView, MilestoneView, QueueView } from "./types";
 import { Course } from "./views/Course";
 import { type Command, Palette } from "./views/Palette";
 import { Settings } from "./views/Settings";
@@ -29,6 +29,9 @@ export function Shell({
   const [studying, setStudying] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
+  const [milestone, setMilestone] = useState<string | null>(null);
+  // Each course's milestones, for the sidebar.
+  const [milestones, setMilestones] = useState<Map<string, MilestoneView[]>>(new Map());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [queue, setQueue] = useState<QueueView | null>(null);
   const [planned, setPlanned] = useState(0);
@@ -41,11 +44,17 @@ export function Shell({
   const reload = useCallback(async () => {
     try {
       setQueue(await queueView());
+      const studies = await Promise.all(
+        entries
+          .filter((one) => one.open)
+          .map(async (one) => [one.id, (await courseStudy(one.id).catch(() => null))?.milestones ?? []] as const),
+      );
+      setMilestones(new Map(studies));
       setFailed(null);
     } catch (reason) {
       setFailed(explain(reason));
     }
-  }, []);
+  }, [entries]);
 
   // Whatever changed the plan may have changed the courses' numbers too.
   const changed = useCallback(() => {
@@ -57,6 +66,11 @@ export function Shell({
   useEffect(() => {
     if (!studying) changed();
   }, [studying]);
+
+  // The sidebar's milestones, as the library opens and changes.
+  useEffect(() => {
+    void reload();
+  }, [reload]);
 
   const start = useCallback(async () => {
     // How long the session will be: what the queue holds as it starts.
@@ -160,6 +174,14 @@ export function Shell({
           chosen={settings ? null : (entry?.root ?? null)}
           onChoose={(id) => {
             setChosen(id);
+            setMilestone(null);
+            setSettings(false);
+          }}
+          milestones={milestones}
+          milestone={milestone}
+          onMilestone={(id, title) => {
+            setChosen(id);
+            setMilestone(title);
             setSettings(false);
           }}
           settings={settings}
@@ -194,6 +216,8 @@ export function Shell({
             }}
             onCommands={setPageCommands}
             onPalette={() => setPaletteOpen(true)}
+            milestone={milestone}
+            onMilestone={setMilestone}
           />
         ) : (
           <div className="pane">

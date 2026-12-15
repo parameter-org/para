@@ -81,50 +81,69 @@ textarea {
   color: inherit;
 }
 
+/* A button, wherever the app or a course draws one: the system's font, a modest radius, and
+   the device's accent for the one thing to press. The app's own controls refine it. */
 button {
-  border: 1px solid var(--line);
-  background: transparent;
-  border-radius: 999px;
-  padding: 0.7rem 1.2rem;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0.5px solid var(--ui-line);
+  border-radius: 8px;
+  background: var(--ui-pop);
+  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.08);
+  font: 500 14px / 1.2 var(--ui);
+  color: var(--ui-ink);
+  cursor: default;
 }
 
 button:hover:not(:disabled) {
-  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ui-pop) 92%, var(--ui-ink));
+}
+
+button:active:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-pop) 85%, var(--ui-ink));
 }
 
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
+  outline: 3px solid color-mix(in srgb, var(--ui-accent) 45%, transparent);
+  outline-offset: 1px;
 }
 
 button:disabled {
   opacity: 0.45;
-  cursor: default;
 }
 
 button.primary {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--ui-accent);
   border-color: transparent;
+  color: #fff;
   font-weight: 600;
 }
 
 button.primary:hover:not(:disabled) {
-  background: var(--primary-hover);
+  background: var(--ui-accent-hover);
+}
+
+button.primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-accent) 80%, black);
 }
 
 button.text {
-  border: none;
+  border-color: transparent;
   background: none;
-  color: var(--muted);
-  padding: 0.7rem 0.2rem;
+  box-shadow: none;
+  color: var(--ui-muted);
+  padding: 0 6px;
 }
 
 button.text:hover:not(:disabled) {
-  color: var(--ink);
+  background: var(--ui-hover);
+  color: var(--ui-ink);
 }
 
 .app {
@@ -484,33 +503,32 @@ div.prompt img,
 
 /* Keys */
 
+/* A key cap, wherever a key is shown: small, quiet, and on the line of the text beside it. */
 kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.4rem;
-  height: 1.4rem;
-  margin: 0;
-  padding: 0 0.4rem;
-  border: 1px solid var(--key-edge);
-  border-bottom-width: 2px;
-  border-bottom-color: var(--key-under);
-  border-radius: 5px;
-  background: var(--key-face);
-  color: var(--ink);
-  font-family: var(--sans);
-  font-size: 0.74rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  letter-spacing: 0.01em;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  margin: 0 0 0 6px;
+  padding: 0 5px;
+  border: 0.5px solid var(--ui-line);
+  border-radius: 4px;
+  background: var(--ui-hover);
+  box-shadow: none;
+  font: 500 11px / 1 var(--ui);
+  color: var(--ui-muted);
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
 }
 
-button.primary kbd {
-  background: rgba(255, 255, 255, 0.16);
+button.primary kbd,
+.btn.primary kbd {
+  background: rgb(255 255 255 / 0.18);
   border-color: transparent;
-  border-bottom-color: rgba(0, 0, 0, 0.35);
-  color: inherit;
+  color: #fff;
 }
 
 .actions {
@@ -895,11 +913,6 @@ button.primary kbd {
   display: block;
   height: 100%;
   background: var(--ink);
-}
-
-button.big {
-  padding: 0.9rem 1.8rem;
-  font-size: 1.05rem;
 }
 
 .actions.start {
@@ -1877,27 +1890,6 @@ the queue {
     --warn: #ffa94d;
     --bad: #ff6b6b;
   }
-}
-
-/* The app's own key caps, small and on the text's line. The session's cards keep their own. */
-:is(.pane, .palette, .popover, .select-menu) kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-width: 18px;
-  height: 18px;
-  margin: 0 0 0 6px;
-  padding: 0 5px;
-  border: 0.5px solid var(--ui-line);
-  border-radius: 4px;
-  background: var(--ui-hover);
-  box-shadow: none;
-  font: 500 11px / 1 var(--ui);
-  color: var(--ui-muted);
-  vertical-align: middle;
-  position: relative;
-  top: -1px;
 }
 
 .btn.primary kbd {
@@ -3479,4 +3471,215 @@ the queue {
 
 .form-title:focus-visible {
   outline: none;
+}
+
+/* Buttons keep to one line; the detail's actions wrap instead. */
+button,
+.btn {
+  white-space: nowrap;
+}
+
+.detail-actions {
+  flex-wrap: wrap;
+}
+
+.detail-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ui-muted);
+}
+
+.detail-field .select-menu,
+.course-settings .select-menu {
+  right: 0;
+  left: auto;
+}
+
+.select-button .prio,
+.select-menu .prio {
+  margin-right: 2px;
+}
+
+/* Milestones: rows on the course page, a page of their own, and in the sidebar under their course. */
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 4px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font: 600 12px / 1.3 var(--ui);
+  color: var(--ui-muted);
+}
+
+.section-empty {
+  margin: 4px 0 0;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--ui-faint);
+}
+
+.milestone-list {
+  margin: 0 0 22px;
+}
+
+.milestone-line-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.milestone-line-count + .milestone-line-bar {
+  margin-left: 0;
+}
+
+.diamond.big {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+}
+
+.page-crumbs {
+  margin: 0 0 6px;
+}
+
+.crumb {
+  all: unset;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.crumb:hover {
+  color: var(--ui-ink);
+  text-decoration: underline;
+}
+
+.standing-text.standing-on-track,
+.standing-text.standing-done {
+  color: var(--good);
+}
+
+.standing-text.standing-at-risk {
+  color: var(--warn);
+}
+
+.standing-text.standing-off-track {
+  color: var(--bad);
+}
+
+.milestone-figures {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+
+.milestone-actions {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.add-topics {
+  position: relative;
+}
+
+.add-topics-menu {
+  left: 0;
+  right: auto;
+  width: 320px;
+  padding: 6px;
+}
+
+.add-topics-field {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  background: var(--ui-hover);
+  font: 13px var(--ui);
+  color: var(--ui-ink);
+}
+
+.add-topics-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.add-topics-list button {
+  gap: 8px;
+}
+
+.add-topics-list button.on .state-ring {
+  stroke: #fff;
+}
+
+.milestone-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.milestone-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  overflow: hidden;
+}
+
+.chip-open,
+.chip-remove {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--ui-ink);
+}
+
+.chip-remove {
+  padding: 0 7px 0 4px;
+  color: var(--ui-faint);
+}
+
+.chip-open:hover,
+.chip-remove:hover {
+  background: var(--ui-hover);
+  color: var(--ui-ink);
+}
+
+.side-sub {
+  margin: 0;
+  padding-left: 14px;
+}
+
+.side-item.sub {
+  height: 26px;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+
+.side-item.sub.on {
+  color: var(--ui-ink);
+}
+
+.side-item.sub .diamond.small {
+  margin: 0;
+}
+
+.page-crumbs > * + *::before {
+  content: "›";
+  margin: 0 6px;
+  color: var(--ui-faint);
 }

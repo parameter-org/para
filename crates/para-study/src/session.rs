@@ -1173,6 +1173,18 @@ mod tests {
     }
 
     #[test]
+    fn the_learners_order_is_kept_as_set_and_taught_with_prerequisites_first() {
+        let root = std::env::temp_dir().join(format!("parameter-order-{}", std::process::id()));
+        write_course(&root);
+        let session = open(&root).unwrap();
+        let file = crate::StudyFile::parse("order = [\"late\", \"early\"]").unwrap();
+        // The list shows the order as set; the scheduler teaches what `late` needs first.
+        assert_eq!(file.ranked(session.course()), vec!["late", "early"]);
+        assert_eq!(file.teaching_order(session.course()), vec!["early", "late"]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn a_renamed_topic_starts_over_and_a_line_for_a_gone_topic_is_left_out() {
         let root = std::env::temp_dir().join(format!("parameter-move-{}", std::process::id()));
         write_course(&root);

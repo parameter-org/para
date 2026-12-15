@@ -490,7 +490,7 @@ pub fn apply(app: &AppHandle, library: &mut Library) -> Result<(), String> {
                 .set_aside
                 .extend(loaded.topics.keys().filter(|id| file.is_later(id)).cloned());
             rules.rank = file
-                .ranked(loaded)
+                .teaching_order(loaded)
                 .into_iter()
                 .enumerate()
                 .map(|(place, id)| (id, place))
