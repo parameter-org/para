@@ -213,8 +213,7 @@ export function TopicList({
             }}
             onKeyDown={() => {}}
           />
-          <PriorityIcon priority={priority} />
-          <StateIcon state={state} />
+          <StateIcon state={state} priority={priority} />
           <span className="topic-title">{topic.title}</span>
           {isKnown(topic.id) && topic.learnedAt == null ? <span className="chip known">Checking</span> : null}
           {groupBy !== "milestone"
@@ -291,12 +290,15 @@ function GroupBlock({ group, dropAtEnd, children }: { group: Group; dropAtEnd: b
   );
 }
 
-/** Where a topic stands, as Linear draws a status: empty when ready, half when learning,
- *  full when learned, an amber ring when due, dashed when locked or later. */
-export function StateIcon({ state }: { state: string }) {
+/** Where a topic stands and how much it matters, in one circle, as Todoist draws a task: its
+ *  shape is where it stands, empty when ready, half when learning, checked when learned, a dot
+ *  when due, dashed when locked or later; its colour is its priority. */
+export function StateIcon({ state, priority = 4 }: { state: string; priority?: number }) {
+  const name =
+    priority < 4 ? `${STATE_NAME[state]}, ${PRIORITY_NAME[priority].toLowerCase()} priority` : STATE_NAME[state];
   return (
-    <svg className={`state state-${state}`} width="14" height="14" viewBox="0 0 14 14" aria-label={STATE_NAME[state]}>
-      <title>{STATE_NAME[state]}</title>
+    <svg className={`state state-${state} p${priority}`} width="14" height="14" viewBox="0 0 14 14" aria-label={name}>
+      <title>{name}</title>
       <circle cx="7" cy="7" r="5.5" className="state-ring" />
       {state === "learning" ? <path d="M7 3.5a3.5 3.5 0 0 1 0 7Z" className="state-fill" /> : null}
       {state === "retained" ? <path d="M4.4 7.2l1.8 1.8 3.4-3.6" className="state-check" /> : null}
@@ -314,42 +316,19 @@ const STATE_NAME: Record<string, string> = {
   later: "Later",
 };
 
-/** Priority, as Linear draws it: bars for 2 and 3, an alert for 1, dots for none. */
+/** A priority on its own, in menus and headings: its colour, as the topic's circle has it, and
+ *  an empty ring for none. */
 export function PriorityIcon({ priority }: { priority: number }) {
   return (
     <svg
-      className={`prio prio-${priority}`}
+      className={`prio state p${priority}`}
       width="14"
       height="14"
       viewBox="0 0 14 14"
       aria-label={PRIORITY_NAME[priority]}
     >
       <title>{PRIORITY_NAME[priority]}</title>
-      {priority === 1 ? (
-        <>
-          <rect x="1" y="1" width="12" height="12" rx="3" className="prio-box" />
-          <path d="M7 4v3.6" className="prio-mark" />
-          <circle cx="7" cy="9.8" r="0.9" className="prio-dot" />
-        </>
-      ) : priority === 4 ? (
-        <>
-          <circle cx="3.5" cy="7" r="0.9" className="prio-none" />
-          <circle cx="7" cy="7" r="0.9" className="prio-none" />
-          <circle cx="10.5" cy="7" r="0.9" className="prio-none" />
-        </>
-      ) : (
-        [0, 1, 2].map((bar) => (
-          <rect
-            key={bar}
-            x={2 + bar * 3.6}
-            y={10 - bar * 3}
-            width="2.4"
-            height={2 + bar * 3}
-            rx="0.8"
-            className={bar < (priority === 2 ? 3 : 2) ? "prio-bar on" : "prio-bar"}
-          />
-        ))
-      )}
+      <circle cx="7" cy="7" r="5" className={priority < 4 ? "state-fill" : "state-ring"} />
     </svg>
   );
 }

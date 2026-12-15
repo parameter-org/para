@@ -140,10 +140,10 @@ async function places(lines: string[]): Promise<void> {
   const shows = (scope: string) =>
     document.querySelector(`${scope} .select-button`)?.getAttribute("aria-label")?.split(": ").pop();
   await choose(".detail-field", "Urgent");
-  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .prio-1`), "priority 1 on the row");
+  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .state.p1`), "priority 1 on the row");
   lines.push(`priority: ${topicId} is priority 1`);
   await choose(".detail-field", "No priority");
-  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .prio-4`), "priority 4 again");
+  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .state.p4`), "priority 4 again");
 
   // Known: the topic is to be checked, not taught, and says so; then back.
   const fromMore = async (name: string) => {

@@ -2842,54 +2842,52 @@ the queue {
   top: -1px;
 }
 
-/* Status, as Linear draws it. */
+/* Status and priority in one circle: the shape says where a topic stands, the colour how much
+   it matters, grey for none. */
 
 .state {
   flex: none;
+  --tint: var(--ui-muted);
+}
+
+.state.p1 {
+  --tint: var(--p1);
+}
+
+.state.p2 {
+  --tint: var(--p2);
+}
+
+.state.p3 {
+  --tint: var(--p3);
 }
 
 .state-ring {
   fill: none;
-  stroke: var(--ui-faint);
+  stroke: var(--tint);
   stroke-width: 1.5;
-}
-
-.state-new .state-ring {
-  stroke: var(--ui-muted);
 }
 
 .state-locked .state-ring,
 .state-later .state-ring {
   stroke-dasharray: 2.2 2;
+  opacity: 0.7;
 }
 
-.state-learning .state-ring {
-  stroke: var(--warn);
-}
-
-.state-learning .state-fill {
-  fill: var(--warn);
+.state-fill {
+  fill: var(--tint);
 }
 
 .state-retained .state-ring {
-  fill: var(--ui-accent);
-  stroke: var(--ui-accent);
+  fill: var(--tint);
 }
 
 .state-check {
   fill: none;
-  stroke: #fff;
+  stroke: var(--ui-bg);
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.state-due .state-ring {
-  stroke: var(--p2);
-}
-
-.state-due .state-fill {
-  fill: var(--p2);
 }
 
 /* Priority, as Linear draws it. */
