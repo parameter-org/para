@@ -1879,17 +1879,25 @@ the queue {
   }
 }
 
-kbd {
-  display: inline-block;
-  min-width: 16px;
-  padding: 0 4px;
-  margin-left: 6px;
-  border-radius: 4px;
+/* The app's own key caps, small and on the text's line. The session's cards keep their own. */
+:is(.pane, .palette, .popover, .select-menu) kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  margin: 0 0 0 6px;
+  padding: 0 5px;
   border: 0.5px solid var(--ui-line);
+  border-radius: 4px;
   background: var(--ui-hover);
-  font: 500 11px / 16px var(--ui);
+  box-shadow: none;
+  font: 500 11px / 1 var(--ui);
   color: var(--ui-muted);
-  text-align: center;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
 }
 
 .btn.primary kbd {
@@ -1899,13 +1907,19 @@ kbd {
 }
 
 .kbd-button {
-  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--ui-muted);
+  font-weight: 400;
 }
 
-.kbd-button kbd {
-  margin: 0;
-  border: none;
-  background: none;
+.kbd-button svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
 }
 
 .side-play {
@@ -2130,7 +2144,7 @@ kbd {
   border-bottom: 0.5px solid var(--ui-line);
 }
 
-.tabs button {
+.tabs > button {
   all: unset;
   padding: 6px 10px 8px;
   margin-bottom: -0.5px;
@@ -2139,16 +2153,16 @@ kbd {
   border-bottom: 2px solid transparent;
 }
 
-.tabs button:hover {
+.tabs > button:hover {
   color: var(--ui-ink);
 }
 
-.tabs button.on {
+.tabs > button.on {
   color: var(--ui-ink);
   border-bottom-color: var(--ui-ink);
 }
 
-.tabs-key {
+.tabs-space {
   margin-left: auto;
 }
 
@@ -3362,4 +3376,107 @@ kbd {
   margin-left: 0;
   width: 76px;
   text-align: right;
+}
+
+/* A pop-up button, and its menu. */
+
+.select {
+  position: relative;
+  display: inline-block;
+}
+
+.select-button {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  border-radius: 6px;
+  border: 0.5px solid var(--ui-line);
+  background: var(--ui-pop);
+  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.08);
+  font: 500 12px / 1 var(--ui);
+  color: var(--ui-ink);
+  white-space: nowrap;
+}
+
+.select-button:hover {
+  background: color-mix(in srgb, var(--ui-pop) 90%, var(--ui-ink));
+}
+
+.select-button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ui-accent) 45%, transparent);
+}
+
+.select-button svg {
+  fill: none;
+  stroke: var(--ui-muted);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.select-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 100%;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: var(--ui-pop);
+  box-shadow: var(--ui-shadow);
+}
+
+.select-menu button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px 0 6px;
+  border-radius: 5px;
+  font: 13px var(--ui);
+  color: var(--ui-ink);
+  white-space: nowrap;
+}
+
+.select-menu button.on {
+  background: var(--ui-accent);
+  color: #fff;
+}
+
+.select-check {
+  width: 12px;
+  font-size: 11px;
+  text-align: center;
+}
+
+.form-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-muted);
+}
+
+.milestone-form .select-menu {
+  left: 0;
+  right: auto;
+}
+
+.form-row input[type="date"] {
+  color-scheme: inherit;
+}
+
+:root[data-theme="dark"] .form-row input[type="date"] {
+  color-scheme: dark;
+}
+
+.form-title:focus-visible {
+  outline: none;
 }

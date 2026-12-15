@@ -236,9 +236,17 @@ async function places(lines: string[]): Promise<void> {
 
   // Grouped by priority, a row dragged into Urgent becomes priority 1, then back.
   const groupBy = async (value: string) => {
-    const select = await until(() => document.querySelector<HTMLSelectElement>(".group-by select"), "Group by");
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, value);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const name = value.charAt(0).toUpperCase() + value.slice(1);
+    (await until(() => document.querySelector<HTMLButtonElement>(".group-by .select-button"), "Group by")).click();
+    (
+      await until(
+        () =>
+          [...document.querySelectorAll<HTMLButtonElement>(".select-menu button")].find((b) =>
+            b.textContent?.trim().endsWith(name),
+          ),
+        `${name} in Group by`,
+      )
+    ).click();
   };
   const dragTo = async (row: HTMLElement, group: string) => {
     const from = row.getBoundingClientRect();

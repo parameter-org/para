@@ -34,6 +34,7 @@ import { Pie } from "./icons";
 import type { Command } from "./Palette";
 import { ProgressView } from "./ProgressView";
 import { endOfDay, milestoneProgress, project, type Standing, shortDate } from "./progress";
+import { Select } from "./Select";
 import { Problems } from "./Sidebar";
 import { until } from "./shared";
 import { type Drop, GROUP_BY, type GroupBy, label, TopicList } from "./TopicList";
@@ -289,7 +290,11 @@ export function Course({
     <div className={detail && current ? "pane with-detail" : "pane"}>
       <header className="toolbar" data-tauri-drag-region>
         <button type="button" className="btn kbd-button" onClick={onPalette} title="Commands (⌘K)">
-          <kbd>⌘K</kbd>
+          <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true">
+            <circle cx="6" cy="6" r="4.25" />
+            <path d="M9.2 9.2l3 3" />
+          </svg>
+          <span>⌘K</span>
         </button>
         <CourseMenu
           onSettings={() => setEditing(true)}
@@ -395,25 +400,18 @@ export function Course({
                 role="tab"
                 aria-selected={view === one}
                 className={view === one ? "on" : ""}
+                title="V cycles views"
                 onClick={() => setView(one)}
               >
                 {VIEW_NAME[one]}
               </button>
             ))}
-            <span className="tabs-key">
-              <kbd>V</kbd>
-            </span>
+            <span className="tabs-space" />
             {view === "list" ? (
-              <label className="group-by">
+              <span className="group-by">
                 <span>Group by</span>
-                <select value={groupBy} onChange={(event) => chooseGroup(event.target.value as GroupBy)}>
-                  {GROUP_BY.map((one) => (
-                    <option key={one.value} value={one.value}>
-                      {one.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <Select<GroupBy> label="Group by" value={groupBy} options={GROUP_BY} onChange={chooseGroup} />
+              </span>
             ) : null}
           </div>
 
@@ -653,25 +651,29 @@ function MilestoneForm({
           By
           <input type="date" value={by} onChange={(event) => setBy(event.target.value)} />
         </label>
-        <label>
+        <span className="form-field">
           Target
-          <select value={target} onChange={(event) => setTarget(event.target.value as Target)}>
-            <option value="learned">Learned</option>
-            <option value="covered">Covered</option>
-            <option value="ready">Ready</option>
-          </select>
-        </label>
+          <Select<Target>
+            label="Target"
+            value={target}
+            options={[
+              { value: "learned", label: "Learned" },
+              { value: "covered", label: "Covered" },
+              { value: "ready", label: "Ready" },
+            ]}
+            onChange={setTarget}
+          />
+        </span>
         {target === "ready" ? (
-          <label>
+          <span className="form-field">
             at
-            <select value={recall} onChange={(event) => setRecall(Number(event.target.value))}>
-              {[0.9, 0.93, 0.95, 0.97, 0.99].map((value) => (
-                <option key={value} value={value}>
-                  {Math.round(value * 100)}%
-                </option>
-              ))}
-            </select>
-          </label>
+            <Select<number>
+              label="Recall on the day"
+              value={recall}
+              options={[0.9, 0.93, 0.95, 0.97, 0.99].map((one) => ({ value: one, label: `${Math.round(one * 100)}%` }))}
+              onChange={setRecall}
+            />
+          </span>
         ) : null}
         <button
           type="button"
@@ -1008,20 +1010,18 @@ function CourseSettingsForm({
           onChange={(event) => setMinutes(event.target.value.replace(/[^0-9]/g, ""))}
         />
       </label>
-      <label className="setting-row">
+      <div className="setting-row">
         <span className="setting-name">Retention</span>
-        <select
-          value={retention == null ? "" : String(retention)}
-          onChange={(event) => setRetention(event.target.value === "" ? null : Number(event.target.value))}
-        >
-          <option value="">Yours, {Math.round(study.learnerRetention * 100)}%</option>
-          {[0.8, 0.85, 0.9, 0.93, 0.95, 0.97].map((value) => (
-            <option key={value} value={value}>
-              {Math.round(value * 100)}%
-            </option>
-          ))}
-        </select>
-      </label>
+        <Select<number | null>
+          label="Retention"
+          value={retention}
+          options={[
+            { value: null, label: `Yours, ${Math.round(study.learnerRetention * 100)}%` },
+            ...[0.8, 0.85, 0.9, 0.93, 0.95, 0.97].map((one) => ({ value: one, label: `${Math.round(one * 100)}%` })),
+          ]}
+          onChange={setRetention}
+        />
+      </div>
       <div className="form-actions">
         <span className="spacer" />
         <button type="button" className="btn" onClick={onCancel}>
