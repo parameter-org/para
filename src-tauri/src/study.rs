@@ -18,7 +18,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use para_study::{Mode, Outcome, Plan, QueueItem, Reply, Rules, Stats, Step, Why};
+use para_study::{
+    Milestone, Mode, Outcome, Plan, QueueItem, Reply, Rules, Stats, Step, StudyFile as CourseStudy, TopicChoice,
+    TopicHistory, TopicState, Why,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use ts_rs::TS;
@@ -70,6 +73,80 @@ fn write_study(app: &AppHandle, study: &StudyFile) -> Result<(), String> {
     }
     let text = toml::to_string(study).map_err(|error| error.to_string())?;
     fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// A course's study file: in `study/` beside the log, at the course's
+/// source, so `github.com/someone/course` is `study/github.com/someone/course.toml`.
+fn course_study_path(app: &AppHandle, source: &str) -> Result<PathBuf, String> {
+    let log = crate::commands::log_home(app)?
+        .log_dir()
+        .map_err(|error| error.to_string())?;
+    let mut path = log
+        .parent()
+        .map_or_else(|| log.clone(), Path::to_path_buf)
+        .join("study");
+    let parts: Vec<&str> = source.split('/').collect();
+    if parts
+        .iter()
+        .any(|part| part.is_empty() || *part == "." || *part == "..")
+    {
+        return Err(format!("`{source}` cannot name a study file"));
+    }
+    let (last, folders) = parts.split_last().ok_or("a course has no source")?;
+    path.extend(folders);
+    path.push(format!("{last}.toml"));
+    Ok(path)
+}
+
+/// What the learner wants of a course. None yet is the default.
+pub fn read_course_study(app: &AppHandle, source: &str) -> Result<CourseStudy, String> {
+    let path = course_study_path(app, source)?;
+    match fs::read_to_string(&path) {
+        Ok(text) => CourseStudy::parse(&text).map_err(|error| format!("{}: {}", path.display(), error.message)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(CourseStudy::default()),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+fn write_course_study(app: &AppHandle, source: &str, file: &mut CourseStudy) -> Result<(), String> {
+    let path = course_study_path(app, source)?;
+    file.source = source.to_string();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    fs::write(&path, file.to_toml()).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Move what Para kept for a course in `study.toml` into its study file:
+/// a suspended topic is later, and a preferred one priority 2.
+fn migrate(app: &AppHandle, study: &mut StudyFile, source: &str) -> Result<(), String> {
+    let Some(chosen) = study.courses.get_mut(source) else {
+        return Ok(());
+    };
+    if chosen.suspended.is_empty() && chosen.prefer.is_empty() {
+        return Ok(());
+    }
+    let mut file = read_course_study(app, source)?;
+    for topic in std::mem::take(&mut chosen.suspended) {
+        let mut choice = file.topics.get(&topic).cloned().unwrap_or_default();
+        choice.state = Some(TopicState::Later);
+        file.set_topic(&topic, choice);
+    }
+    for topic in std::mem::take(&mut chosen.prefer) {
+        let mut choice = file.topics.get(&topic).cloned().unwrap_or_default();
+        choice.priority.get_or_insert(2);
+        file.set_topic(&topic, choice);
+    }
+    if *chosen == CourseChoices::default() {
+        study.courses.remove(source);
+    }
+    write_course_study(app, source, &mut file)?;
+    write_study(app, study)
+}
+
+/// Today, `YYYY-MM-DD`, by the learner's calendar.
+fn today_date() -> String {
+    jiff::ZonedDateTime::now().date().to_string()
 }
 
 /// The learner's own plans.
@@ -348,7 +425,10 @@ pub fn day_start() -> u64 {
 /// Ask each course's scheduler for what the learner and their plan want, as
 /// things stand now.
 pub fn apply(app: &AppHandle, library: &mut Library) -> Result<(), String> {
-    let study = read_study(app);
+    let mut study = read_study(app);
+    for course in &library.courses {
+        migrate(app, &mut study, &course.session.course().manifest.source)?;
+    }
     let found = study.plan.as_deref().and_then(|id| find_plan(app, library, id).ok());
     let now = now_secs();
     let today = day_start();
@@ -376,6 +456,32 @@ pub fn apply(app: &AppHandle, library: &mut Library) -> Result<(), String> {
                     .filter(|(_, until)| **until > now)
                     .map(|(topic, _)| topic.clone()),
             );
+        }
+        // A study file that cannot be read changes nothing; the course page says what is wrong with it.
+        let loaded = course.session.course();
+        if let Ok(file) = read_course_study(app, &loaded.manifest.source) {
+            rules
+                .set_aside
+                .extend(loaded.topics.keys().filter(|id| file.is_later(id)).cloned());
+            rules.rank = file
+                .ranked(loaded)
+                .into_iter()
+                .enumerate()
+                .map(|(place, id)| (id, place))
+                .collect();
+            if found.is_none() && file.new_per_day.is_some() {
+                rules.new_per_day = file.new_per_day;
+            }
+            // The nearest milestone still to come: its topics before the others.
+            let date = today_date();
+            if let Some(milestone) = file
+                .milestones
+                .iter()
+                .filter(|milestone| milestone.by >= date)
+                .min_by(|left, right| left.by.cmp(&right.by))
+            {
+                rules.prefer.extend(file.milestone_topics(milestone, loaded));
+            }
         }
         rules.pinned = pinned
             .as_ref()
@@ -959,4 +1065,146 @@ mod tests {
         let now = now_secs();
         assert!(start <= now && now - start < 86_400, "{start} {now}");
     }
+}
+
+/// A course's study file, as the course page shows it.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CourseStudyView {
+    pub priority: Option<u8>,
+    pub new_per_day: Option<u32>,
+    pub topics: BTreeMap<String, TopicChoice>,
+    pub milestones: Vec<MilestoneView>,
+    /// Every topic, in the learner's order: by priority, by hand, then the author's.
+    pub ranked: Vec<String>,
+    /// Why the file could not be read, when it could not. The page then
+    /// shows the defaults, and writing replaces the file.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MilestoneView {
+    #[serde(flatten)]
+    #[ts(flatten)]
+    pub milestone: Milestone,
+    /// The topics it holds, of those the course has.
+    pub holds: Vec<String>,
+}
+
+fn study_view(app: &AppHandle, library: &mut Library, course: &str) -> Result<CourseStudyView, String> {
+    let loaded = library.course(course)?.session.course();
+    let (file, problem) = match read_course_study(app, &loaded.manifest.source) {
+        Ok(file) => (file, None),
+        Err(problem) => (CourseStudy::default(), Some(problem)),
+    };
+    Ok(CourseStudyView {
+        priority: file.priority,
+        new_per_day: file.new_per_day,
+        topics: file.topics.clone(),
+        milestones: file
+            .milestones
+            .iter()
+            .map(|milestone| MilestoneView {
+                holds: file.milestone_topics(milestone, loaded),
+                milestone: milestone.clone(),
+            })
+            .collect(),
+        ranked: file.ranked(loaded),
+        problem,
+    })
+}
+
+#[tauri::command]
+pub fn course_study(course: String, app: AppHandle, open: State<Open>) -> Result<CourseStudyView, String> {
+    with_library(&open, |library| study_view(&app, library, &course))
+}
+
+/// Change a course's study file with `change`, write it, and apply it.
+fn change_study(
+    app: &AppHandle,
+    library: &mut Library,
+    course: &str,
+    change: impl FnOnce(&mut CourseStudy, &parameter_course::Course) -> Result<(), String>,
+) -> Result<CourseStudyView, String> {
+    let loaded = library.course(course)?.session.course();
+    let source = loaded.manifest.source.clone();
+    // A file that cannot be read is replaced by what the learner sets now.
+    let mut file = read_course_study(app, &source).unwrap_or_default();
+    change(&mut file, loaded)?;
+    write_course_study(app, &source, &mut file)?;
+    apply(app, library)?;
+    study_view(app, library, course)
+}
+
+/// Set what the learner chose for one topic: its state, priority, and note.
+#[tauri::command]
+pub fn set_topic_choice(
+    course: String,
+    topic: String,
+    choice: TopicChoice,
+    app: AppHandle,
+    open: State<Open>,
+) -> Result<CourseStudyView, String> {
+    with_library(&open, |library| {
+        change_study(&app, library, &course, |file, loaded| {
+            if !loaded.topics.contains_key(&topic) {
+                return Err(format!("there is no topic `{topic}`"));
+            }
+            if choice.priority.is_some_and(|priority| !(1..=4).contains(&priority)) {
+                return Err("priority is from 1 to 4".into());
+            }
+            file.set_topic(&topic, choice);
+            Ok(())
+        })
+    })
+}
+
+/// Put a course's topics in the learner's order. The order is kept within
+/// each priority.
+#[tauri::command]
+pub fn set_topic_order(
+    course: String,
+    order: Vec<String>,
+    app: AppHandle,
+    open: State<Open>,
+) -> Result<CourseStudyView, String> {
+    with_library(&open, |library| {
+        change_study(&app, library, &course, |file, loaded| {
+            file.order = order.into_iter().filter(|id| loaded.topics.contains_key(id)).collect();
+            Ok(())
+        })
+    })
+}
+
+/// Replace a course's milestones.
+#[tauri::command]
+pub fn set_milestones(
+    course: String,
+    milestones: Vec<Milestone>,
+    app: AppHandle,
+    open: State<Open>,
+) -> Result<CourseStudyView, String> {
+    with_library(&open, |library| {
+        change_study(&app, library, &course, |file, _| {
+            file.milestones = milestones;
+            // Checked as the file is, so the page cannot write one Para would refuse to read.
+            CourseStudy::parse(&file.to_toml()).map_err(|error| error.message)?;
+            Ok(())
+        })
+    })
+}
+
+/// One topic's answers and recall over time.
+#[tauri::command]
+pub fn topic_history(course: String, topic: String, open: State<Open>) -> Result<TopicHistory, String> {
+    with_library(&open, |library| {
+        library
+            .course(&course)?
+            .session
+            .topic_history(&topic, now_secs())
+            .map_err(|error| error.to_string())
+    })
 }

@@ -27,8 +27,8 @@ export function StatsView() {
   if (!stats) {
     return (
       <>
-        <h1 className="sheet-title">Stats</h1>
-        <p className="sheet-sub">No course is in the library yet.</p>
+        <h1 className="pane-title">Stats</h1>
+        <p className="empty">No courses yet</p>
       </>
     );
   }
@@ -49,8 +49,8 @@ export function StatsView() {
   return (
     <div className="stats">
       <div>
-        <h1 className="sheet-title">Stats</h1>
-        <div className="toolbar">
+        <h1 className="pane-title">Stats</h1>
+        <div className="stats-controls">
           <CoursePicker courses={all} value={course} onChange={setCourse} />
           <div className="segmented" role="tablist" aria-label="Range">
             {RANGES.map((days) => (

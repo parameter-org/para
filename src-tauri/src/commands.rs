@@ -139,7 +139,7 @@ pub fn encode(path: &str) -> String {
 /// The learner's log: the folder every Parameter player on this device
 /// shares. A self-check keeps one of its own, so that what it answers is not
 /// the learner's.
-fn log_home(app: &AppHandle) -> Result<Home, String> {
+pub(crate) fn log_home(app: &AppHandle) -> Result<Home, String> {
     if settings::self_check() {
         return Ok(Home::at(settings::data_dir(app)?.join("parameter")));
     }

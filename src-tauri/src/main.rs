@@ -35,6 +35,11 @@ fn main() {
             study::save_plan,
             study::plans_folder,
             study::study_stats,
+            study::course_study,
+            study::set_topic_choice,
+            study::set_topic_order,
+            study::set_milestones,
+            study::topic_history,
         ])
         .run(tauri::generate_context!())
         .expect("error while running parameter");

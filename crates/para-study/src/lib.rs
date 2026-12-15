@@ -12,6 +12,7 @@
 mod plan;
 mod scheduler;
 mod session;
+mod study_file;
 
 pub use plan::{Plan, matches};
 pub use scheduler::{
@@ -19,8 +20,10 @@ pub use scheduler::{
     TopicView, Why, graded, next_question, progress,
 };
 pub use session::{
-    CheckView, CourseSnapshot, DayStats, Outcome, QueueItem, Reply, Session, Stats, Status, Step, TopicCard, TopicStats,
+    CheckView, CourseSnapshot, CurvePoint, DayStats, HistoryAnswer, Outcome, QueueItem, Reply, Session, Stats, Status,
+    Step, TopicCard, TopicHistory, TopicStats,
 };
+pub use study_file::{DEFAULT_PRIORITY, Milestone, StudyFile, Target, TopicChoice, TopicState};
 
 use parameter_course::Error;
 

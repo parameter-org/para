@@ -6,13 +6,17 @@ import type {
   CourseEntry,
   CourseStats,
   CourseStep,
+  CourseStudyView,
   CourseView,
   Example,
+  Milestone,
   Outcome,
   PlanDraft,
   PlanSummary,
   QueueView,
   Reply,
+  TopicChoice,
+  TopicHistory,
 } from "./types";
 
 export function explain(error: unknown): string {
@@ -104,6 +108,29 @@ export function plansFolder(): Promise<string> {
 /** The learner's numbers for each course over the last `days` days. */
 export function studyStats(days: number): Promise<CourseStats[]> {
   return invoke<CourseStats[]>("study_stats", { days });
+}
+
+/** What the learner wants of a course: priorities, order, later, notes, and milestones. */
+export function courseStudy(course: string): Promise<CourseStudyView> {
+  return invoke<CourseStudyView>("course_study", { course });
+}
+
+export function setTopicChoice(course: string, topic: string, choice: TopicChoice): Promise<CourseStudyView> {
+  return invoke<CourseStudyView>("set_topic_choice", { course, topic, choice });
+}
+
+/** Put a course's topics in the learner's order, kept within each priority. */
+export function setTopicOrder(course: string, order: string[]): Promise<CourseStudyView> {
+  return invoke<CourseStudyView>("set_topic_order", { course, order });
+}
+
+export function setMilestones(course: string, milestones: Milestone[]): Promise<CourseStudyView> {
+  return invoke<CourseStudyView>("set_milestones", { course, milestones });
+}
+
+/** One topic's answers and recall over time. */
+export function topicHistory(course: string, topic: string): Promise<TopicHistory> {
+  return invoke<TopicHistory>("topic_history", { course, topic });
 }
 
 export function smokeEnabled(): Promise<boolean> {

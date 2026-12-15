@@ -12,27 +12,30 @@ npm install
 npm run tauri dev
 ```
 
-Para studies at the level of the person: every course in your **library** is open at once, and one queue asks from all of them. The first time, the library is empty: add one of the courses that ship with the app, or any folder, with **Add course**. Para opens the whole library each time it starts.
+Para studies at the level of the person: every course in your **library** is open at once, and one queue asks from all of them. The first time, the library is empty: add one of the courses that ship with the app, or any folder, with **Add course** at the foot of the sidebar. Para opens the whole library each time it starts.
 
 A course with a problem is not added, and one that develops a problem stays in the library, marked, and is not studied until it is fixed. Its tile says Problems, and opening it lists what is wrong and where. [Checking a course](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) says what each message means.
 
-## Home and the session
+## Courses and the session
 
-Para has two screens. **Home** is everything between sessions, on one page:
+The sidebar lists your courses, each with a pie of how much is learned. **Play** at its top plays every course, taking turns between them. Selecting a course opens its page:
 
-- What is waiting, such as "3 reviews and 2 new topics".
-- **Start**. Enter starts too.
-- What you study by: every course, only one, or a [plan](./plans.md).
-- A tile for each course, with how much of it is learned. A tile opens the course's outline: each topic, where it stands, and a ⋯ menu to practise it, ask it next, give it priority, skip it today, or suspend it. **Study** studies only that course. **Remove** takes it out of the library; its answers stay in the log.
-- **Add course**, from a folder or from the ones that ship with the app.
-- **Queue**: everything you will be asked, in order, across your courses.
-- **Stats**: time, accuracy, the days you studied, reviews coming due, and your weakest topics, over 7, 30, or 90 days.
+- **One line of where it stands**: learned out of total, how many learned topics have fallen below the retention target, and when you should finish at your pace, from the topics you learned in the last two weeks.
+- **Milestones**: some topics, a date, and a target, **learned** or **covered**. Each shows how far along it is, the pace it needs, and whether it is **on track**, **at risk**, or **off track**. **+ Milestone**, or `G`, makes one; selecting one changes or deletes it. The nearest milestone's topics are taught first.
+- **List**: topics grouped as Learning, Up next, Learned, and Later. Up next is in your order: drag a topic, or `⌥↑` `⌥↓`. A topic moved next to one of another priority takes that priority, and what a topic needs always comes before it.
+- **Outline**: the course's sections as a tree, each with how much of it is learned. Folders open and close.
+- **Timeline**: topics learned and those still held above target, over time, with the expected finish and your milestones' dates.
+- **Map**: what each topic needs, as a graph. Hovering a topic lights what it needs and what it unlocks.
 
-What opens over Home closes with **← Back** or Escape.
+Selecting a topic opens its detail: its retention curve, from its first answer to its next review; its numbers; what it needs and unlocks; its priority, 1 to 4; **Later**, which leaves it out until it is brought back; a note; and **Practise**, which plays that topic alone. **▶ Play** on the page plays only that course.
 
-The **session** is the cards, full screen. Escape goes back to Home.
+The **session** is the cards, full screen. Escape goes back to the course.
 
-Cmd or Ctrl with K opens the command palette from anywhere: start, open the stats, study by a plan, practise any topic, add a course.
+Every action is a command. The **⌘K** button, or Cmd or Ctrl with K, opens the palette, and each command shows its key there, so the keys are learned by using it.
+
+### Where your choices are kept
+
+What you choose for a course, its priorities, order, Later topics, notes, and milestones, is kept in one file for that course, beside your log: `study/` and then the course's source, such as `study/github.com/parameter-org/courses/probability.toml`. It is plain TOML, and [The course view](./course-view.md) describes it.
 
 ## A session
 
@@ -40,9 +43,9 @@ A session is a column of cards that scrolls like any page: a lesson, then its qu
 
 The app chooses what comes next, from every course, taking turns between them. Within a course it finishes a topic you have started, teaches a new one when its prerequisites are learned, and brings back a learned topic when you are about to forget it. [Scheduling](./scheduling.md) has the rule.
 
-A plan changes what comes next: only its topics, or practice of every question in it whatever is due. So does each topic's ⋯ menu. [Plans](./plans.md) says how.
+Your order, priorities, Later topics, and milestones change what comes next.
 
-When nothing is left, the session says so, with how many you answered and how many were right, and when the next review is. Enter goes back to Home.
+When nothing is left, the session says so, with how many you answered and how many were right, and when the next review is. Enter goes back to the course.
 
 ## Keys
 
@@ -52,9 +55,15 @@ When nothing is left, the session says so, with how many you answered and how ma
 | 1 to 9 | Picks the option in that place. |
 | Tab, then arrows | Moves between the options without picking one. Enter or Space picks the one in focus. |
 | Cmd or Ctrl with L | Opens or closes the lesson above a question. |
-| Enter, on Home | Starts a session. |
-| Escape, in a session | Goes back to Home. |
+| Escape, in a session | Goes back to the course. |
 | Cmd or Ctrl with K | Opens the command palette. |
+| Cmd or Ctrl with 1 to 9 | Goes to that course. |
+| `↑` `↓`, `J` `K` | Moves between topics, on a course's page. |
+| Enter, Space | Practises the selected topic, or opens its detail. |
+| `1` to `4` | Gives the selected topic that priority. |
+| `L` | Later, or back. |
+| `⌥↑` `⌥↓` | Moves it up or down in Up next. |
+| `G`, `V`, `P` | A new milestone, the next view, Play this course. |
 
 Arrow keys, Space, and the trackpad scroll, as they do on any page. A component in a course can take keys for itself while its card is the current one.
 

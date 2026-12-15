@@ -142,6 +142,8 @@ pub struct TopicView {
     pub answers: u32,
     /// True once the topic has its three counted successes.
     pub learned: bool,
+    /// When the topic was first learned.
+    pub learned_at: Option<u64>,
     pub memory: Option<Memory>,
     /// The chance of recall now, by FSRS.
     pub recall: Option<f32>,
@@ -228,6 +230,9 @@ pub struct Rules {
     pub set_aside: BTreeSet<String>,
     /// A topic the learner asked to do next.
     pub pinned: Option<String>,
+    /// The learner's order of topics, by priority and by hand: a new topic
+    /// earlier in it is taught first. Topics not in it follow in the author's order.
+    pub rank: BTreeMap<String, usize>,
     /// How many topics may be started in a day, and when the day began.
     pub new_per_day: Option<u32>,
     pub day_start: u64,
@@ -261,8 +266,12 @@ struct TopicState {
     passed: Vec<String>,
     answers: u32,
     learned: bool,
+    /// When the topic was first learned.
+    learned_at: Option<u64>,
     memory: Option<Memory>,
     reviews: u32,
+    /// Every answer to the topic, in order: whether it was recalled, and the memory after it.
+    history: Vec<(bool, Memory)>,
 }
 
 /// The authored course: topics, question ids, and prerequisites.
@@ -414,7 +423,9 @@ impl Replay {
         let state = self.states.get_mut(topic_id).expect("every topic has a state");
         // Every answer is an FSRS review of the topic, from the first one.
         let grade = Grade::of(answer);
-        state.memory = Some(review(state.memory, grade, answer.at)?);
+        let memory = review(state.memory, grade, answer.at)?;
+        state.memory = Some(memory);
+        state.history.push((grade.recalled(), memory));
         if state.learned {
             state.reviews = state.reviews.saturating_add(1);
         } else {
@@ -432,6 +443,9 @@ impl Replay {
                 state.passed.pop();
             }
             state.learned = state.passed.len() >= PASSES as usize;
+            if state.learned && state.learned_at.is_none() {
+                state.learned_at = Some(answer.at);
+            }
         }
         self.asked.insert(answer.question.clone(), answer.at);
         self.started.entry(topic_id.clone()).or_insert(answer.at);
@@ -479,12 +493,45 @@ impl Replay {
             successes: state.passed.len() as u32,
             answers: state.answers,
             learned: state.learned,
+            learned_at: state.learned_at,
             memory: state.memory,
             recall: state.memory.map(|memory| recall_at(memory, now)),
             due: is_due(state, now, target),
             due_in_days,
             depth: graph.topics[id].depth,
         }
+    }
+
+    /// A topic's answers, in order: when, and whether it was recalled.
+    pub fn answers_to(&self, id: &str) -> Vec<(u64, bool)> {
+        self.states
+            .get(id)
+            .map(|state| {
+                state
+                    .history
+                    .iter()
+                    .map(|(recalled, memory)| (memory.last, *recalled))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// The chance of recalling a topic at each of `times`, as the memory stood
+    /// then: `None` before its first answer. A time after the latest answer
+    /// projects the latest memory forward.
+    pub fn recall_over(&self, id: &str, times: &[u64]) -> Vec<Option<f32>> {
+        let history = self
+            .states
+            .get(id)
+            .map(|state| state.history.as_slice())
+            .unwrap_or_default();
+        times
+            .iter()
+            .map(|&at| {
+                let before = history.partition_point(|(_, memory)| memory.last <= at);
+                before.checked_sub(1).map(|index| recall_at(history[index].1, at))
+            })
+            .collect()
     }
 
     /// The next question to answer. `None` means nothing is ready to teach
@@ -618,6 +665,7 @@ impl Replay {
             candidates.push(Candidate {
                 id: id.clone(),
                 why,
+                rank: rules.rank.get(id).copied().unwrap_or(usize::MAX),
                 preferred: rules.prefer.contains(id),
                 recall: state.memory.map_or(0.0, |memory| recall_at(memory, now)),
                 order: topic.order,
@@ -631,6 +679,14 @@ impl Replay {
             reviews_first(left.why)
                 .cmp(&reviews_first(right.why))
                 .then_with(|| right.preferred.cmp(&left.preferred))
+                .then_with(|| {
+                    // New topics in the learner's order; reviews by how far recall has fallen.
+                    if left.why == Why::New && right.why == Why::New {
+                        left.rank.cmp(&right.rank)
+                    } else {
+                        std::cmp::Ordering::Equal
+                    }
+                })
                 .then_with(|| right.recall.total_cmp(&left.recall))
                 .then_with(|| left.order.cmp(&right.order))
                 .then_with(|| left.id.cmp(&right.id))
@@ -675,6 +731,8 @@ fn interleave(queue: &mut Vec<Queued>, avoid: Option<&str>) {
 struct Candidate {
     id: String,
     why: Why,
+    /// The topic's place in the learner's order.
+    rank: usize,
     preferred: bool,
     recall: f32,
     /// The topic's place in the course.
@@ -935,6 +993,31 @@ mod tests {
     }
 
     #[test]
+    fn new_topics_are_taught_in_the_learners_order_and_otherwise_the_authors() {
+        let graph = Graph::new(vec![
+            topic("a", &[], &["qa"]),
+            topic("b", &[], &["qb"]),
+            topic("c", &[], &["qc"]),
+        ])
+        .unwrap();
+        let replay = Replay::new(&graph, &[]).unwrap();
+        let order = |rules: &Rules| -> Vec<String> {
+            replay
+                .queue(&graph, DAY, 0.9, rules)
+                .unwrap()
+                .into_iter()
+                .map(|queued| queued.topic)
+                .collect()
+        };
+        assert_eq!(order(&Rules::default()), vec!["a", "b", "c"]);
+        let rules = Rules {
+            rank: BTreeMap::from([("c".to_string(), 0), ("a".to_string(), 1)]),
+            ..Rules::default()
+        };
+        assert_eq!(order(&rules), vec!["c", "a", "b"]);
+    }
+
+    #[test]
     fn a_pinned_topic_comes_first_and_a_locked_one_cannot_be_pinned() {
         let (graph, log) = rules_course();
         let replay = Replay::new(&graph, &log).unwrap();
@@ -1151,6 +1234,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_topic_keeps_when_it_was_learned_and_how_recall_ran_between_answers() {
+        let graph = Graph::new(vec![topic("a", &[], &["q"])]).unwrap();
+        let log = learn("q", 100);
+        let replay = Replay::new(&graph, &log).unwrap();
+        let last = log.last().unwrap().at;
+        let seen = replay.topic(&graph, "a", last, 0.9).unwrap().unwrap();
+        assert_eq!(seen.learned_at, Some(last));
+        assert_eq!(replay.answers_to("a").len(), log.len());
+        assert!(replay.answers_to("a").iter().all(|(_, recalled)| *recalled));
+        // Nothing before the first answer; full recall just after one; falling after the last.
+        let curve = replay.recall_over("a", &[0, last, last + DAY, last + 30 * DAY]);
+        assert!(curve[0].is_none() && curve[1].unwrap() > 0.999);
+        assert!(curve[2].unwrap() < 1.0 && curve[3].unwrap() < curve[2].unwrap());
+        assert!(replay.recall_over("b", &[last]) == vec![None]);
     }
 
     #[test]

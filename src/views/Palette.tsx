@@ -8,6 +8,8 @@ export interface Command {
   label: string;
   /** A word or two beside the label: what kind of command it is. */
   hint: string;
+  /** The key that does it without the palette, shown beside it so it is learned. */
+  keys?: string;
   run: () => void;
 }
 
@@ -79,11 +81,14 @@ export function Palette({ commands, onClose }: { commands: Command[]; onClose: (
                 onClick={() => run(command)}
               >
                 <span>{command.label}</span>
-                <span className="hint">{command.hint}</span>
+                <span className="hint">
+                  {command.hint}
+                  {command.keys ? <kbd>{command.keys}</kbd> : null}
+                </span>
               </button>
             </li>
           ))}
-          {!shown.length ? <li className="quiet">Nothing matches.</li> : null}
+          {!shown.length ? <li className="quiet">No results</li> : null}
         </ul>
       </div>
     </div>

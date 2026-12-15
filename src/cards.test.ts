@@ -30,8 +30,23 @@ const topics: TopicCard[] = [
     successes: 1,
     answers: 1,
     group: "",
+    requires: [],
+    learnedAt: null,
+    recent: [],
   },
-  { id: "octave", title: "The octave", status: "due", dueInDays: 0, recall: 0.89, successes: 3, answers: 3, group: "" },
+  {
+    id: "octave",
+    title: "The octave",
+    status: "due",
+    dueInDays: 0,
+    recall: 0.89,
+    successes: 3,
+    answers: 3,
+    group: "",
+    requires: [],
+    learnedAt: 0,
+    recent: [],
+  },
 ];
 
 function answered(over: Partial<CourseStep>, outcome: Partial<Outcome>): AskCard {

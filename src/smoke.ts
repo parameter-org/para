@@ -75,11 +75,11 @@ async function until<T>(read: () => T | null | undefined | false, label: string)
 
 const current = (selector: string) => document.querySelector<HTMLElement>(`.card:not([inert]) ${selector}`);
 
-/** From Today, start a session; a session already on screen is left as it is. */
+/** Start a session with the sidebar's Play; a session already on screen is left as it is. */
 async function startSession(): Promise<void> {
   const start = await until(
-    () => document.querySelector<HTMLButtonElement>("[data-start]") ?? current(".paper p, .prompt p"),
-    "Today or the first card",
+    () => document.querySelector<HTMLButtonElement>("[data-play]") ?? current(".paper p, .prompt p"),
+    "Play or the first card",
   );
   if (start instanceof HTMLButtonElement) start.click();
 }
@@ -88,74 +88,106 @@ async function startSession(): Promise<void> {
 const key = (init: KeyboardEventInit) =>
   window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
 
-/** Home and what opens from it: a course's topics, practice of one topic, the plan, the stats, and the palette. */
+/** Set a field's value the way typing does, so React reads it. */
+function type(field: HTMLInputElement, text: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** The course page: its topics, a topic's detail, priority, practice, a milestone, the views, and the palette. */
 async function places(lines: string[]): Promise<void> {
-  // Escape leaves the session for Home.
+  // Escape leaves the session for the course page.
   key({ key: "Escape" });
-  await until(() => document.querySelector(".home [data-start]"), "Home, after Escape");
-  // Home is on screen: Start is inside the window, not pushed out of it.
-  const start = document.querySelector(".home [data-start]")?.getBoundingClientRect();
-  if (!start || start.top < 0 || start.bottom > window.innerHeight || start.width === 0) {
-    throw new Error(`Start is not on screen: ${JSON.stringify(start)} in a window ${window.innerHeight} tall`);
+  const play = await until(
+    () => document.querySelector<HTMLButtonElement>("[data-study]"),
+    "the course page, after Escape",
+  );
+  // The page is on screen: Play is inside the window, not pushed out of it.
+  const box = play.getBoundingClientRect();
+  if (box.top < 0 || box.bottom > window.innerHeight || box.width === 0) {
+    throw new Error(`Play is not on screen: ${JSON.stringify(box)} in a window ${window.innerHeight} tall`);
   }
-  const tiles = document.querySelectorAll<HTMLButtonElement>(".home-courses .tile[data-course]");
+  const courses = document.querySelectorAll(".sidebar [data-course]");
   lines.push(
-    `home: "${document.querySelector(".home-sentence")?.textContent}", ${tiles.length} ${tiles.length === 1 ? "course" : "courses"}`,
+    `course page: "${document.querySelector("[data-summary]")?.textContent}", ${courses.length} in the sidebar`,
   );
-  // A course's tile opens its outline; a topic's menu practises it, as a plan the session studies by.
-  tiles[0].click();
   const rows = await until(() => {
-    const found = document.querySelectorAll(".sheet .outline-row");
+    const found = document.querySelectorAll<HTMLElement>(".topic-row");
     return found.length ? found : null;
-  }, "the course's outline");
-  lines.push(`course sheet: ${rows.length} topics`);
-  const menu = await until(
-    () => document.querySelector<HTMLButtonElement>(".sheet .outline-row .menu-button"),
-    "a topic's menu",
-  );
-  menu.click();
-  const practise = await until(
-    () =>
-      [...document.querySelectorAll<HTMLButtonElement>(".menu-list button")].find((b) => b.textContent === "Practise"),
-    "Practise in the menu",
-  );
-  practise.click();
-  await until(
-    () => document.querySelector(".session-bar") && current(".prompt, .paper"),
-    "a session by the practice plan",
-  );
-  key({ key: "Escape" });
-  const select = await until(() => document.querySelector<HTMLSelectElement>(".home-plan select"), "the plan's choice");
-  await until(() => select.value.startsWith("topic/"), "the practice plan chosen");
-  lines.push(`practised one topic: ${select.selectedOptions[0]?.textContent}`);
-  // Back to every course with the plan's choice.
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, "");
-  select.dispatchEvent(new Event("change", { bubbles: true }));
-  await until(
-    () => document.querySelector<HTMLSelectElement>(".home-plan select")?.value === "",
-    "every course chosen",
-  );
-  // The stats open over Home, and Escape closes them.
-  [...document.querySelectorAll<HTMLButtonElement>(".home-foot button")]
-    .find((b) => b.textContent === "Stats")
+  }, "the topics");
+  lines.push(`topics: ${rows.length}, in ${document.querySelectorAll(".topic-group").length} groups`);
+
+  // A topic opens its detail, where it is given priority 1, which its row then shows.
+  const first = rows[0];
+  const topicId = first.dataset.topic ?? "";
+  first.querySelector<HTMLButtonElement>(".topic-main")?.click();
+  await until(() => document.querySelector(".detail"), "the topic's detail");
+  [...document.querySelectorAll<HTMLButtonElement>(".priority-pick button")]
+    .find((b) => b.textContent?.trim() === "1")
     ?.click();
-  const stat = await until(() => {
-    const found = document.querySelectorAll(".sheet .tile");
+  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .flag.p1`), "priority 1 on the row");
+  lines.push(`priority: ${topicId} is priority 1`);
+  [...document.querySelectorAll<HTMLButtonElement>(".priority-pick button")]
+    .find((b) => b.textContent?.trim() === "4")
+    ?.click();
+  await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .flag.p4`), "priority 4 again");
+
+  // A milestone, made in its form, shows as a card with where it stands; then it is deleted.
+  document.querySelector<HTMLButtonElement>(".add-goal")?.click();
+  const title = await until(
+    () => document.querySelector<HTMLInputElement>(".milestone-form .form-title"),
+    "the milestone form",
+  );
+  type(title, "Smoke");
+  await wait(50);
+  document.querySelector<HTMLButtonElement>(".milestone-form button[type=submit]")?.click();
+  const card = await until(() => document.querySelector<HTMLButtonElement>(".milestone"), "the milestone card");
+  lines.push(
+    `milestone: ${card.querySelector(".milestone-title")?.textContent}, ${card.querySelector(".standing")?.textContent}`,
+  );
+  card.click();
+  const remove = await until(
+    () =>
+      [...document.querySelectorAll<HTMLButtonElement>(".milestone-form button")].find(
+        (b) => b.textContent === "Delete",
+      ),
+    "Delete in the form",
+  );
+  remove.click();
+  await until(() => !document.querySelector(".milestone"), "the milestone deleted");
+
+  // Each view draws.
+  const tab = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>(".tabs button")].find((b) => b.textContent === name)?.click();
+  tab("Outline");
+  await until(() => document.querySelector(".outline-tree, .pane-body .chart-empty"), "the outline");
+  tab("Timeline");
+  await until(() => document.querySelector(".timeline svg"), "the timeline");
+  tab("Map");
+  const nodes = await until(() => {
+    const found = document.querySelectorAll(".map .node");
     return found.length ? found : null;
-  }, "the stats");
-  const answered = [...stat].find((tile) => tile.querySelector(".tile-label")?.textContent?.startsWith("answers,"));
-  lines.push(`stats: ${stat.length} tiles, ${answered?.querySelector(".tile-value")?.textContent} answers`);
+  }, "the map");
+  lines.push(`views: outline, timeline, and a map of ${nodes.length} topics`);
+  tab("List");
+
+  // Practise from the detail starts a session of that topic alone.
+  document.querySelector<HTMLButtonElement>(".detail-actions .btn.primary")?.click();
+  await until(() => document.querySelector(".session-bar") && current(".prompt, .paper"), "a session of one topic");
+  lines.push("practised one topic from its detail");
   key({ key: "Escape" });
-  await until(() => !document.querySelector(".sheet"), "the stats closed");
-  // The palette opens with its key, finds a command, and closes.
+  await until(() => document.querySelector("[data-study]"), "the course page again");
+
+  // The palette opens with its key, lists commands with their keys, finds one, and closes.
   key({ key: "k", metaKey: true });
   const field = await until(() => document.querySelector<HTMLInputElement>(".palette-field"), "the palette");
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "stats");
-  field.dispatchEvent(new Event("input", { bubbles: true }));
+  type(field, "milestone");
   const found = await until(() => document.querySelector(".palette-list button.on"), "a command found");
-  lines.push(`palette: "stats" finds ${found.querySelector("span")?.textContent}`);
+  lines.push(
+    `palette: "milestone" finds ${found.querySelector("span")?.textContent} (${found.querySelector("kbd")?.textContent})`,
+  );
   field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-  await until(() => !document.querySelector(".palette"), "the palette closed");
+  await until(() => !document.querySelector(".palette-field"), "the palette closed");
 }
 // Cancelable, as a real key press is, so that a handler can take it. Returns false when
 // one did, with `preventDefault()`.
@@ -174,10 +206,10 @@ export async function smoke(): Promise<void> {
       return;
     }
     const first = await until(
-      () => document.querySelector<HTMLElement>("[data-start]") ?? current(".paper p, .prompt p"),
-      "Home or the first card",
+      () => document.querySelector<HTMLElement>("[data-add]") ?? current(".paper p, .prompt p"),
+      "the sidebar or the first card",
     );
-    if (first.matches("[data-start]") && !document.querySelector(".home-courses .tile[data-course]")) {
+    if (first.matches("[data-add]") && !document.querySelector(".sidebar [data-course]")) {
       // Adding a course to the empty library reloads the page. The check starts again there.
       document.querySelector<HTMLButtonElement>("[data-add]")?.click();
       const intervals = await until(
@@ -191,9 +223,9 @@ export async function smoke(): Promise<void> {
       intervals.click();
       return;
     }
-    if (first.matches("[data-start]")) {
-      lines.push(`home: ${document.querySelector(".home-sentence")?.textContent}`);
-      first.click();
+    if (first.matches("[data-add]")) {
+      lines.push(`course page: ${document.querySelector("[data-summary]")?.textContent}`);
+      document.querySelector<HTMLButtonElement>("[data-play]")?.click();
       await until(() => current(".paper p, .prompt p"), "the first card");
     }
     lines.push(sessionStorage.getItem("parameter-smoke") ?? "opened the course without the chooser");

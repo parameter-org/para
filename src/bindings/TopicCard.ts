@@ -18,4 +18,17 @@ recall: number | null, successes: number, answers: number,
 /**
  * The topic's group: its name up to the last `/`, empty at the top.
  */
-group: string, };
+group: string, 
+/**
+ * The topics this one builds on.
+ */
+requires: Array<string>, 
+/**
+ * When the topic was first learned, in seconds since the epoch.
+ */
+learnedAt: number | null, 
+/**
+ * The chance of recall at the end of each of the last 30 days, oldest
+ * first, the last being now. Null on a day before the topic's first answer.
+ */
+recent: Array<number | null>, };

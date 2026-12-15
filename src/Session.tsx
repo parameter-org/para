@@ -16,6 +16,7 @@ import { type Asking, AskingContext } from "./elements";
 import { type KeyHandler, type Keys, KeysContext, type Question, QuestionContext } from "./runtime";
 import { choiceForKey, dueIn, modifierLabel } from "./text";
 import type { CourseStep, CourseView, TopicCard } from "./types";
+import { CloseIcon } from "./views/icons";
 
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -261,9 +262,9 @@ export function Session({ courses, planned, onLogged, onHome }: SessionProps) {
 
   return (
     <>
-      <div className="session-bar">
-        <button type="button" className="link" data-home onClick={onHome} title="Back to Home (Escape)">
-          ← Home
+      <div className="session-bar" data-tauri-drag-region>
+        <button type="button" className="btn icon" data-home onClick={onHome} aria-label="Close" title="Close (Escape)">
+          <CloseIcon />
         </button>
         <span
           className="session-progress"
@@ -274,7 +275,7 @@ export function Session({ courses, planned, onLogged, onHome }: SessionProps) {
         >
           <span style={{ width: `${fraction * 100}%` }} />
         </span>
-        <span className="session-count">{answered.length ? `${answered.length} answered` : ""}</span>
+        <span className="session-count">{answered.length ? `${right}/${answered.length}` : ""}</span>
       </div>
       <main className="study" aria-label="Study" tabIndex={-1}>
         {cards.map((card, index) => (
@@ -363,7 +364,7 @@ function CardView(props: CardProps) {
         {waits.length ? <p className="quiet">Next review {dueIn(Math.min(...waits))}</p> : null}
         <div className="actions">
           <button type="button" className="primary" onClick={props.onHome}>
-            Home <Key>↵</Key>
+            Done <Key>↵</Key>
           </button>
         </div>
       </div>

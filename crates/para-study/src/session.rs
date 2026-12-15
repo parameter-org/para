@@ -48,6 +48,52 @@ pub struct TopicCard {
     pub answers: u32,
     /// The topic's group: its name up to the last `/`, empty at the top.
     pub group: String,
+    /// The topics this one builds on.
+    pub requires: Vec<String>,
+    /// When the topic was first learned, in seconds since the epoch.
+    #[ts(type = "number | null")]
+    pub learned_at: Option<u64>,
+    /// The chance of recall at the end of each of the last 30 days, oldest
+    /// first, the last being now. Null on a day before the topic's first answer.
+    pub recent: Vec<Option<f32>>,
+}
+
+/// One topic, in full: every answer, and recall over time, past and to come.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TopicHistory {
+    /// Each answer: when, in seconds since the epoch, and whether it was recalled.
+    pub answers: Vec<HistoryAnswer>,
+    /// Recall at evenly spaced times from the first answer to `until`.
+    pub curve: Vec<CurvePoint>,
+    /// Seconds since the epoch: now, and the end of the curve.
+    #[ts(type = "number")]
+    pub now: u64,
+    #[ts(type = "number")]
+    pub until: u64,
+    /// The retention target, where the topic comes due.
+    pub target: f32,
+    /// Days until recall falls to 90%, by FSRS.
+    pub stability: Option<f32>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HistoryAnswer {
+    #[ts(type = "number")]
+    pub at: u64,
+    pub recalled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CurvePoint {
+    #[ts(type = "number")]
+    pub at: u64,
+    pub recall: f32,
 }
 
 /// One place in the learner's queue.
@@ -465,6 +511,7 @@ impl Session {
     pub fn snapshot(&self, now: u64) -> Result<CourseSnapshot, Error> {
         let progress = self.replay.progress(&self.graph, now, self.retention)?;
         let mut cards = Vec::new();
+        let days: Vec<u64> = (0..30u64).rev().map(|back| now.saturating_sub(back * 86_400)).collect();
         for (id, topic) in &self.course.topics {
             let view = &progress.topics[id];
             let locked = topic.requires.iter().any(|required| !progress.topics[required].learned);
@@ -482,6 +529,9 @@ impl Session {
                         .rsplit_once('/')
                         .map(|(group, _)| group.to_string())
                         .unwrap_or_default(),
+                    requires: topic.requires.clone(),
+                    learned_at: view.learned_at,
+                    recent: self.replay.recall_over(id, &days),
                 },
             ));
         }
@@ -490,6 +540,49 @@ impl Session {
         Ok(CourseSnapshot {
             title: self.course.manifest.title.clone(),
             topics: cards.into_iter().map(|(_, card)| card).collect(),
+        })
+    }
+
+    /// One topic's answers and its recall over time, from its first answer
+    /// to a little past when it next comes due.
+    pub fn topic_history(&self, topic: &str, now: u64) -> Result<TopicHistory, Error> {
+        let view = self
+            .replay
+            .topic(&self.graph, topic, now, self.retention)?
+            .ok_or_else(|| err(format!("there is no topic `{topic}`")))?;
+        let answers: Vec<HistoryAnswer> = self
+            .replay
+            .answers_to(topic)
+            .into_iter()
+            .map(|(at, recalled)| HistoryAnswer { at, recalled })
+            .collect();
+        let start = answers.first().map_or(now, |first| first.at);
+        // Far enough ahead to see the topic come due, and at least a week.
+        let ahead = view.due_in_days.map_or(7.0, |days| (days * 1.25).max(7.0));
+        let until = now + (ahead * 86_400.0) as u64;
+        const POINTS: u64 = 240;
+        let step = ((until - start) / POINTS).max(1);
+        let mut times: Vec<u64> = (0..=POINTS).map(|i| start + i * step).collect();
+        // Each answer twice: just before, where recall had fallen to, and at it, where it jumps back.
+        for answer in &answers {
+            times.push(answer.at.saturating_sub(1));
+            times.push(answer.at);
+        }
+        times.push(now);
+        times.sort_unstable();
+        times.dedup();
+        let curve = times
+            .iter()
+            .zip(self.replay.recall_over(topic, &times))
+            .filter_map(|(&at, recall)| recall.map(|recall| CurvePoint { at, recall }))
+            .collect();
+        Ok(TopicHistory {
+            answers,
+            curve,
+            now,
+            until,
+            target: self.retention,
+            stability: view.memory.map(|memory| memory.stability),
         })
     }
 

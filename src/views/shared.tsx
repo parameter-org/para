@@ -158,7 +158,7 @@ export function TopicMenu({
             ] as [string, () => void][])
           : []),
         [pinned ? "Don't ask next" : "Ask next", act(pinned ? "unpin" : "pin")],
-        [preferred ? "Remove priority" : "Priority", act(preferred ? "unprefer" : "prefer")],
+        [preferred ? "Remove priority" : "Prioritise", act(preferred ? "unprefer" : "prefer")],
         ["Skip today", act("skip")],
         ["Suspend", act("suspend")],
       ];
@@ -175,7 +175,7 @@ export function TopicMenu({
         ⋯
       </button>
       {open ? (
-        <span className="menu-list" role="menu">
+        <span className="popover right" role="menu">
           {items.map(([label, run]) => (
             <button key={label} type="button" role="menuitem" onClick={run}>
               {label}
