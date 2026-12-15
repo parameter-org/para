@@ -61,7 +61,7 @@ export function Palette({ commands, onClose }: { commands: Command[]; onClose: (
         <input
           ref={field}
           className="palette-field"
-          placeholder="Start, a plan, a topic to practise…"
+          placeholder="Search"
           value={text}
           onChange={(event) => {
             setText(event.target.value);

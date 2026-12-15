@@ -6,9 +6,9 @@
 import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { explain, libraryAdd, planList, plansFolder, queueView, studyBy, studyStats } from "./api";
+import { explain, libraryAdd, planList, plansFolder, queueView, studyBy } from "./api";
 import { Session } from "./Session";
-import type { CourseEntry, CourseStats, CourseView, PlanSummary, QueueView } from "./types";
+import type { CourseEntry, CourseView, PlanSummary, QueueView } from "./types";
 import { Home } from "./views/Home";
 import { type Command, Palette } from "./views/Palette";
 import { CourseSheet, QueueSheet, Sheet } from "./views/Sheets";
@@ -34,16 +34,14 @@ export function Shell({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [queue, setQueue] = useState<QueueView | null>(null);
   const [plans, setPlans] = useState<PlanSummary[]>([]);
-  const [stats, setStats] = useState<CourseStats[]>([]);
   const [planned, setPlanned] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
-      const [nextQueue, nextPlans, nextStats] = await Promise.all([queueView(), planList(), studyStats(30)]);
+      const [nextQueue, nextPlans] = await Promise.all([queueView(), planList()]);
       setQueue(nextQueue);
       setPlans(nextPlans);
-      setStats(nextStats);
       setFailed(null);
     } catch (reason) {
       setFailed(explain(reason));
@@ -183,7 +181,6 @@ export function Shell({
           entries={entries}
           queue={queue}
           plans={plans}
-          stats={stats}
           onStart={() => void start()}
           onStats={() => setOver({ kind: "stats" })}
           onQueue={() => setOver({ kind: "queue" })}

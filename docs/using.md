@@ -12,21 +12,21 @@ npm install
 npm run tauri dev
 ```
 
-Para studies at the level of the person: every course in your **library** is open at once, and one queue asks from all of them. The first time, the library is empty: add one of the courses that ship with the app, or any folder, with **+ Add a course**. Para opens the whole library each time it starts.
+Para studies at the level of the person: every course in your **library** is open at once, and one queue asks from all of them. The first time, the library is empty: add one of the courses that ship with the app, or any folder, with **Add course**. Para opens the whole library each time it starts.
 
-A course with a problem is not added, and one that develops a problem stays in the library, marked, and is not studied until it is fixed. Its tile says it needs fixing, and opening it lists what is wrong and where. [Checking a course](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) says what each message means.
+A course with a problem is not added, and one that develops a problem stays in the library, marked, and is not studied until it is fixed. Its tile says Problems, and opening it lists what is wrong and where. [Checking a course](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) says what each message means.
 
 ## Home and the session
 
 Para has two screens. **Home** is everything between sessions, on one page:
 
-- What is waiting, such as "3 reviews and 2 new topics", and about how long it takes.
+- What is waiting, such as "3 reviews and 2 new topics".
 - **Start**. Enter starts too.
-- **Studying**: every course, only one, or a [plan](./plans.md).
-- **Up next**: the first few topics you will be asked. **See all** lists the whole queue, in order, across your courses.
-- A tile for each course, with how much of it is learned. A tile opens the course's outline: each topic, where it stands, and a ⋯ menu to practise it, ask it next, give it priority, skip it until tomorrow, or suspend it. **Study this course** studies only that course. **Remove from library** takes it out; its answers stay in the log.
-- **+ Add a course**, from a folder or from the ones that ship with the app.
-- This week's answers, at the foot. Click them for all your numbers: time, accuracy, the days you studied, reviews coming due, and your weakest topics, over 7, 30, or 90 days.
+- What you study by: every course, only one, or a [plan](./plans.md).
+- A tile for each course, with how much of it is learned. A tile opens the course's outline: each topic, where it stands, and a ⋯ menu to practise it, ask it next, give it priority, skip it today, or suspend it. **Study** studies only that course. **Remove** takes it out of the library; its answers stay in the log.
+- **Add course**, from a folder or from the ones that ship with the app.
+- **Queue**: everything you will be asked, in order, across your courses.
+- **Stats**: time, accuracy, the days you studied, reviews coming due, and your weakest topics, over 7, 30, or 90 days.
 
 What opens over Home closes with **← Back** or Escape.
 

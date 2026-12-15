@@ -64,19 +64,15 @@ export function CourseSheet({
   return (
     <Sheet title={entry.title} onClose={onClose}>
       <h1 className="sheet-title">{entry.title}</h1>
-      <p className="sheet-sub">
-        {entry.open
-          ? `${learned} of ${topics.length} topics learned`
-          : "This course has problems, so it is not studied."}
-      </p>
+      <p className="sheet-sub">{entry.open ? `${learned}/${topics.length}` : null}</p>
       {entry.open ? (
         <div className="sheet-actions">
           <button type="button" className="primary" onClick={() => study(`only/${entry.id}`)}>
-            Study this course
+            Study
           </button>
         </div>
       ) : (
-        <Problems title="What needs fixing" items={entry.diagnostics} />
+        <Problems title="Problems" items={entry.diagnostics} />
       )}
 
       {[...groups].map(([group, list]) => (
@@ -99,13 +95,13 @@ export function CourseSheet({
                     {aside
                       ? aside === "suspended"
                         ? "Suspended"
-                        : "Skipped today"
+                        : "Skipped"
                       : topic.status === "locked"
                         ? "Locked"
                         : topic.dueInDays != null
                           ? topic.dueInDays <= 0
-                            ? "Due now"
-                            : `Due in ${until(topic.dueInDays)}`
+                            ? "Due"
+                            : until(topic.dueInDays)
                           : topic.answers
                             ? "Learning"
                             : "New"}
@@ -132,7 +128,7 @@ export function CourseSheet({
 
       <footer className="sheet-foot">
         <button type="button" className="link quiet-link" onClick={() => revealItemInDir(entry.root)}>
-          Show the course folder
+          Show folder
         </button>
         <button
           type="button"
@@ -141,7 +137,7 @@ export function CourseSheet({
             libraryRemove(entry.id, entry.root).then(onLibraryChanged, (reason) => window.alert(explain(reason)))
           }
         >
-          Remove from library
+          Remove
         </button>
       </footer>
     </Sheet>
@@ -162,12 +158,8 @@ export function QueueSheet({
   const courses = new Set(items.map((item) => item.course));
   const seen = new Set<string>();
   return (
-    <Sheet title="Up next" onClose={onClose}>
-      <h1 className="sheet-title">Up next</h1>
-      <p className="sheet-sub">
-        In the order you will be asked{courses.size > 1 ? ", taking turns between courses" : ""}. Answering one changes
-        what follows.
-      </p>
+    <Sheet title="Queue" onClose={onClose}>
+      <h1 className="sheet-title">Queue</h1>
       <ol className="outline queue-list">
         {items.map((item) => {
           const key = `${item.course} ${item.topic}`;
@@ -185,8 +177,8 @@ export function QueueSheet({
                 {item.why === "new"
                   ? "New"
                   : item.why === "practice"
-                    ? `Asked ${ago(item.lastAskedDays)}`
-                    : `Recall ${recallText(item.recall)}`}
+                    ? ago(item.lastAskedDays)
+                    : recallText(item.recall)}
               </span>
               {first ? (
                 <TopicMenu
@@ -204,7 +196,7 @@ export function QueueSheet({
           );
         })}
       </ol>
-      {!items.length ? <p className="sheet-sub">Nothing to ask now.</p> : null}
+      {!items.length ? <p className="sheet-sub">Empty</p> : null}
       {queue?.setAside.length ? (
         <section className="outline">
           <h2>Set aside</h2>
@@ -216,7 +208,7 @@ export function QueueSheet({
                   {item.title}
                   <span className="outline-course">{item.courseTitle}</span>
                 </span>
-                <span className="outline-meta">{item.why === "suspended" ? "Suspended" : "Until tomorrow"}</span>
+                <span className="outline-meta">{item.why === "suspended" ? "Suspended" : "Skipped"}</span>
                 <TopicMenu
                   course={item.course}
                   topic={item.topic}

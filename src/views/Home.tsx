@@ -1,27 +1,17 @@
-// Home: one sentence, one button, and your courses. What is waiting and about how long it
-// takes; Start, which Enter presses too; what you study by; what comes next; and a tile for
-// each course, which opens its outline. This week's numbers sit quietly at the foot.
+// Home: what is waiting, Start (Enter too), what you study by, and a tile for each course,
+// which opens its outline. The queue and the stats are links at the foot.
 
 import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { explain, libraryAdd, libraryAddExample, listExamples, studyBy } from "../api";
-import type { CourseEntry, CourseStats, CourseView, Diagnostic, Example, PlanSummary, QueueView } from "../types";
-import { daysTo, percent, together } from "./shared";
-
-/** About how long a session of these takes: a review is quick, a new topic has a lesson. */
-export function minutesFor(queue: QueueView | null): number {
-  const items = queue?.items ?? [];
-  const fresh = items.filter((item) => item.why === "new").length;
-  const seconds = (items.length - fresh) * 15 + fresh * 120;
-  return Math.max(1, Math.round(seconds / 60));
-}
+import type { CourseEntry, CourseView, Diagnostic, Example, PlanSummary, QueueView } from "../types";
+import { daysTo } from "./shared";
 
 export function Home({
   courses,
   entries,
   queue,
   plans,
-  stats,
   onStart,
   onStats,
   onQueue,
@@ -33,7 +23,6 @@ export function Home({
   entries: CourseEntry[];
   queue: QueueView | null;
   plans: PlanSummary[];
-  stats: CourseStats[];
   onStart: () => void;
   onStats: () => void;
   onQueue: () => void;
@@ -60,20 +49,14 @@ export function Home({
   const practice = plan?.mode === "practice";
   const reviews = items.filter((item) => item.why !== "new").length;
   const fresh = items.length - reviews;
-  const all = together(stats);
-  const week = all?.days.slice(0, 7) ?? [];
-  const answers = week.reduce((total, day) => total + day.answers, 0);
-  const right = week.reduce((total, day) => total + day.passed, 0);
   const left = plan?.until ? daysTo(plan.until) : null;
-  const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   const choose = (id: string | null) => studyBy(id).then(onChanged, (reason) => setFailed(explain(reason)));
   const choices = plans.filter((one) => !one.broken);
-  const upNext = [...new Map(items.map((item) => [`${item.course} ${item.topic}`, item])).values()].slice(0, 3);
 
   let sentence: string;
-  if (!courses.length) sentence = "Add a course to begin.";
-  else if (!items.length) sentence = "You're all caught up.";
-  else if (practice) sentence = `${items.length} ${items.length === 1 ? "question" : "questions"} to practise`;
+  if (!courses.length) sentence = "No courses";
+  else if (!items.length) sentence = "Nothing due";
+  else if (practice) sentence = `${items.length} ${items.length === 1 ? "question" : "questions"}`;
   else {
     const parts = [];
     if (reviews) parts.push(`${reviews} ${reviews === 1 ? "review" : "reviews"}`);
@@ -84,9 +67,7 @@ export function Home({
   return (
     <div className="view home">
       <div className="home-column">
-        <p className="home-date">{today}</p>
         <h1 className="home-sentence">{sentence}</h1>
-        {items.length ? <p className="home-time">About {minutesFor(queue)} minutes</p> : null}
 
         <div className="home-start">
           <button
@@ -97,10 +78,9 @@ export function Home({
             disabled={!courses.length}
             onClick={onStart}
           >
-            {items.length ? "Start" : "Open a session"}
+            Start
           </button>
           <label className="home-plan">
-            <span>Studying</span>
             <select
               aria-label="What to study"
               value={plan?.id ?? ""}
@@ -123,19 +103,9 @@ export function Home({
             </select>
           </label>
           {left != null ? (
-            <span className="home-deadline">{left > 0 ? `${left} days to go` : left === 0 ? "Today" : "Ended"}</span>
+            <span className="home-deadline">{left > 0 ? `${left} days left` : left === 0 ? "Today" : "Ended"}</span>
           ) : null}
         </div>
-
-        {upNext.length ? (
-          <p className="home-next">
-            <span className="label">Up next</span>
-            {upNext.map((item) => item.title).join(" · ")}
-            <button type="button" className="link" onClick={onQueue}>
-              See all
-            </button>
-          </p>
-        ) : null}
 
         {failed ? (
           <p className="error" role="alert">
@@ -162,7 +132,7 @@ export function Home({
                   <span style={{ width: `${topics.length ? (learned / topics.length) * 100 : 0}%` }} />
                 </span>
                 <span className="tile-meta">
-                  {entry.open ? `${learned} of ${topics.length} learned${due ? ` · ${due} due` : ""}` : "Needs fixing"}
+                  {entry.open ? `${learned}/${topics.length}${due ? ` · ${due} due` : ""}` : "Problems"}
                 </span>
               </button>
             );
@@ -173,12 +143,14 @@ export function Home({
         </div>
 
         {courses.length ? (
-          <button type="button" className="home-week" onClick={onStats}>
-            {answers
-              ? `This week: ${answers} answers, ${percent(right, answers)} right · ${all?.streak ?? 0} ${all?.streak === 1 ? "day" : "days"} in a row`
-              : "No answers this week yet"}
-            <span aria-hidden="true"> →</span>
-          </button>
+          <nav className="home-foot">
+            <button type="button" className="link quiet-link" onClick={onQueue}>
+              Queue
+            </button>
+            <button type="button" className="link quiet-link" onClick={onStats}>
+              Stats
+            </button>
+          </nav>
         ) : null}
       </div>
     </div>
@@ -216,7 +188,7 @@ function AddCourse({ entries, onAdded }: { entries: CourseEntry[]; onAdded: () =
   if (!open) {
     return (
       <button type="button" className="link quiet-link" data-add onClick={() => setOpen(true)}>
-        + Add a course
+        Add course
       </button>
     );
   }
@@ -224,7 +196,6 @@ function AddCourse({ entries, onAdded }: { entries: CourseEntry[]; onAdded: () =
   const left = examples.filter((example) => !titles.has(example.title));
   return (
     <div className="tile add open">
-      <span className="tile-title">Add a course</span>
       <div className="add-buttons">
         <button
           type="button"
@@ -236,7 +207,7 @@ function AddCourse({ entries, onAdded }: { entries: CourseEntry[]; onAdded: () =
             })
           }
         >
-          Choose a folder…
+          Folder…
         </button>
         {left.map((example) => (
           <button
@@ -254,8 +225,7 @@ function AddCourse({ entries, onAdded }: { entries: CourseEntry[]; onAdded: () =
           Cancel
         </button>
       </div>
-      {busy ? <span className="tile-meta">Reading and building the course…</span> : null}
-      {refused ? <Problems title={`${refused.title} was not added`} items={refused.diagnostics} /> : null}
+      {refused ? <Problems title={refused.title} items={refused.diagnostics} /> : null}
       {failed ? <p className="error">{failed}</p> : null}
     </div>
   );

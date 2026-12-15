@@ -116,9 +116,7 @@ async function places(lines: string[]): Promise<void> {
   menu.click();
   const practise = await until(
     () =>
-      [...document.querySelectorAll<HTMLButtonElement>(".menu-list button")].find(
-        (b) => b.textContent === "Practise this topic",
-      ),
+      [...document.querySelectorAll<HTMLButtonElement>(".menu-list button")].find((b) => b.textContent === "Practise"),
     "Practise in the menu",
   );
   practise.click();
@@ -138,7 +136,9 @@ async function places(lines: string[]): Promise<void> {
     "every course chosen",
   );
   // The stats open over Home, and Escape closes them.
-  document.querySelector<HTMLButtonElement>(".home-week")?.click();
+  [...document.querySelectorAll<HTMLButtonElement>(".home-foot button")]
+    .find((b) => b.textContent === "Stats")
+    ?.click();
   const stat = await until(() => {
     const found = document.querySelectorAll(".sheet .tile");
     return found.length ? found : null;

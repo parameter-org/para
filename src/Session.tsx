@@ -340,7 +340,7 @@ function CardView(props: CardProps) {
     const { answered, right } = props.summary;
     return (
       <div className="done">
-        <h1 className="done-title">{answered ? "Done for now" : "Nothing to ask right now"}</h1>
+        <h1 className="done-title">{answered ? "Done" : "Nothing due"}</h1>
         {answered ? (
           <dl className="done-numbers">
             <div>
@@ -360,14 +360,10 @@ function CardView(props: CardProps) {
             </div>
           </dl>
         ) : null}
-        <p className="quiet">
-          {waits.length
-            ? `The next review is ${dueIn(Math.min(...waits))}.`
-            : "Every topic is waiting on what it requires."}
-        </p>
+        {waits.length ? <p className="quiet">Next review {dueIn(Math.min(...waits))}</p> : null}
         <div className="actions">
           <button type="button" className="primary" onClick={props.onHome}>
-            Back to Home <Key>↵</Key>
+            Home <Key>↵</Key>
           </button>
         </div>
       </div>
@@ -379,7 +375,6 @@ function CardView(props: CardProps) {
         <div className="eyebrow">
           <span className="where">
             {courses.length > 1 ? <span className="course-name">{card.step.courseTitle}</span> : null}
-            <span className="status">Lesson</span>
           </span>
         </div>
         <h1 className="prompt">{card.step.title}</h1>
@@ -462,7 +457,6 @@ function Ask({ card, courses, busy, keys, onForward, onSend, onPatch }: CardProp
         <span className="where">
           {courses.length > 1 ? <span className="course-name">{step.courseTitle}</span> : null}
           <span className="title">{step.title}</span>
-          <span className="status">{teach ? "Learning" : "Review"}</span>
           {teach ? (
             <span className="pips" role="img" aria-label={`${progressOf(card)} of ${step.passes} correct`}>
               {Array.from({ length: step.passes }, (_, n) => (

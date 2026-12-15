@@ -149,7 +149,7 @@ export function TopicMenu({
         ...(onPractise
           ? ([
               [
-                "Practise this topic",
+                "Practise",
                 () => {
                   setOpen(false);
                   onPractise();
@@ -158,8 +158,8 @@ export function TopicMenu({
             ] as [string, () => void][])
           : []),
         [pinned ? "Don't ask next" : "Ask next", act(pinned ? "unpin" : "pin")],
-        [preferred ? "Remove priority" : "Give priority", act(preferred ? "unprefer" : "prefer")],
-        ["Skip until tomorrow", act("skip")],
+        [preferred ? "Remove priority" : "Priority", act(preferred ? "unprefer" : "prefer")],
+        ["Skip today", act("skip")],
         ["Suspend", act("suspend")],
       ];
   return (

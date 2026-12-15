@@ -1150,11 +1150,7 @@ table.grid th {
 /* Several courses at once: a card, a row, and a list say which course they are from. */
 
 .eyebrow .course-name {
-  font-size: 0.78rem;
   color: var(--muted);
-  padding: 0.05rem 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
   white-space: nowrap;
 }
 
@@ -1340,12 +1336,6 @@ button.link.quiet-link {
   padding: 3.2rem 0 4rem;
 }
 
-.home-date {
-  margin: 0 0 0.6rem;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
 .home-sentence {
   margin: 0;
   font-family: var(--serif);
@@ -1353,13 +1343,6 @@ button.link.quiet-link {
   font-weight: 500;
   line-height: 1.15;
   letter-spacing: -0.01em;
-}
-
-.home-time {
-  margin: 0.5rem 0 0;
-  font-family: var(--serif);
-  font-size: 1.15rem;
-  color: var(--muted);
 }
 
 .home-start {
@@ -1409,20 +1392,6 @@ button.link.quiet-link {
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
   background: var(--wash);
-}
-
-.home-next {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.3rem 0.7rem;
-  margin: 1.6rem 0 0;
-  font-size: 0.92rem;
-  color: var(--muted);
-}
-
-.home-next .label {
-  color: var(--faint);
 }
 
 .home-courses {
@@ -1514,21 +1483,6 @@ button.tile.add .tile-title {
 
 .tile .add-buttons button:not(.link) {
   padding: 0.45rem 1rem;
-}
-
-button.home-week {
-  display: block;
-  margin: 2.4rem 0 0;
-  border: none;
-  padding: 0;
-  background: none;
-  font-size: 0.88rem;
-  color: var(--muted);
-  text-align: left;
-}
-
-button.home-week:hover {
-  color: var(--ink);
 }
 
 /* Sheets: a course's outline, the queue, the stats. */
@@ -1787,10 +1741,8 @@ ol.queue-list {
   min-height: 0;
 }
 
-.home-next .label {
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: inherit;
-  font-weight: 400;
-  color: var(--faint);
+.home-foot {
+  display: flex;
+  gap: 1.5rem;
+  margin-top: 3rem;
 }
