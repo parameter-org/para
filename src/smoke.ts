@@ -78,8 +78,8 @@ const current = (selector: string) => document.querySelector<HTMLElement>(`.card
 /** Start a session with the sidebar's Play; a session already on screen is left as it is. */
 async function startSession(): Promise<void> {
   const start = await until(
-    () => document.querySelector<HTMLButtonElement>("[data-play]") ?? current(".paper p, .prompt p"),
-    "Play or the first card",
+    () => document.querySelector<HTMLButtonElement>("[data-study]") ?? current(".paper p, .prompt p"),
+    "the course's Play or the first card",
   );
   if (start instanceof HTMLButtonElement) start.click();
 }
@@ -339,16 +339,28 @@ async function places(lines: string[]): Promise<void> {
   document.querySelector<HTMLButtonElement>(".sidebar [data-course]")?.click();
   await until(() => document.querySelector("[data-study]"), "back to the course");
 
-  // The palette opens with its key, lists commands with their keys, finds one, and closes.
+  // Search opens with its key, finds a command of the page, with its key, and a topic, which it opens.
   key({ key: "k", metaKey: true });
-  const field = await until(() => document.querySelector<HTMLInputElement>(".palette-field"), "the palette");
+  const field = await until(() => document.querySelector<HTMLInputElement>(".palette-field"), "search");
   type(field, "milestone");
-  const found = await until(() => document.querySelector(".palette-list button.on"), "a command found");
+  const found = await until(() => document.querySelector(".palette-group button.on"), "a command found");
   lines.push(
-    `palette: "milestone" finds ${found.querySelector("span")?.textContent} (${found.querySelector("kbd")?.textContent})`,
+    `search: "milestone" finds ${found.querySelector(".palette-label")?.textContent} (${found.querySelector("kbd")?.textContent})`,
   );
-  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-  await until(() => !document.querySelector(".palette-field"), "the palette closed");
+  const someTopic = document.querySelector<HTMLElement>(".topic-list [data-topic]")?.dataset.topic ?? "";
+  const someTitle = document.querySelector(`[data-topic="${CSS.escape(someTopic)}"] .topic-title`)?.textContent ?? "";
+  type(field, someTitle);
+  await until(
+    () =>
+      [...document.querySelectorAll(".palette-group")].some(
+        (group) => group.querySelector("h3")?.textContent === "Topics",
+      ),
+    "the topic in search",
+  );
+  field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  await until(() => !document.querySelector(".palette-field"), "search closed");
+  await until(() => document.querySelector(".detail h2")?.textContent === someTitle, "the topic found, opened");
+  lines.push(`search: "${someTitle}" opens its detail`);
 }
 // Cancelable, as a real key press is, so that a handler can take it. Returns false when
 // one did, with `preventDefault()`.
@@ -386,7 +398,7 @@ export async function smoke(): Promise<void> {
     }
     if (first.matches("[data-add]")) {
       lines.push(`course page: ${document.querySelector("[data-summary]")?.textContent}`);
-      document.querySelector<HTMLButtonElement>("[data-play]")?.click();
+      document.querySelector<HTMLButtonElement>("[data-study]")?.click();
       await until(() => current(".paper p, .prompt p"), "the first card");
     }
     lines.push(sessionStorage.getItem("parameter-smoke") ?? "opened the course without the chooser");

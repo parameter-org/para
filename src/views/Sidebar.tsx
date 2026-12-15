@@ -10,7 +10,7 @@ import { GearIcon, Pie, PlusIcon } from "./icons";
 export function Sidebar({
   chosen,
   onChoose,
-  onPlay,
+  onSearch,
   courses,
   entries,
   dueBy,
@@ -32,8 +32,8 @@ export function Sidebar({
   settings: boolean;
   onSettings: () => void;
   onChoose: (id: string) => void;
-  /** Play every course. */
-  onPlay: () => void;
+  /** Open search. */
+  onSearch: () => void;
   courses: CourseView[];
   entries: CourseEntry[];
   /** How many reviews each course has due, by course id. */
@@ -43,13 +43,19 @@ export function Sidebar({
   return (
     <nav className="sidebar" aria-label="Courses">
       <div className="sidebar-top" data-tauri-drag-region />
-      {entries.length ? (
-        <button type="button" className="side-play" data-play onClick={onPlay}>
-          ▶ Play
-        </button>
-      ) : null}
+      <button type="button" className="side-search" data-search onClick={onSearch}>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.75" />
+          <path d="M10.5 10.5l3.25 3.25" />
+        </svg>
+        <span>Search</span>
+        <kbd>⌘K</kbd>
+      </button>
 
-      {entries.length ? <p className="side-heading">Courses</p> : null}
+      <div className="side-heading">
+        <span>Courses</span>
+        <AddCourse entries={entries} onAdded={onLibraryChanged} />
+      </div>
       <ul className="side-list">
         {entries.map((entry, index) => {
           const topics = courses.find((one) => one.id === entry.id)?.topics ?? [];
@@ -109,7 +115,6 @@ export function Sidebar({
       </ul>
 
       <div className="sidebar-foot">
-        <AddCourse entries={entries} onAdded={onLibraryChanged} />
         <button
           type="button"
           className={settings ? "side-item quiet on" : "side-item quiet"}
@@ -168,11 +173,15 @@ function AddCourse({ entries, onAdded }: { entries: CourseEntry[]; onAdded: () =
   const left = examples.filter((example) => !titles.has(example.title));
   return (
     <div className="add" ref={box}>
-      <button type="button" className="side-item quiet" data-add onClick={() => setOpen(!open)}>
-        <span className="side-icon">
-          <PlusIcon />
-        </span>
-        <span className="side-label">Add course</span>
+      <button
+        type="button"
+        className="side-add"
+        data-add
+        aria-label="Add a course"
+        title="Add a course"
+        onClick={() => setOpen(!open)}
+      >
+        <PlusIcon />
       </button>
       {open ? (
         <div className="popover add-buttons" role="menu">

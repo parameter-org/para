@@ -12,13 +12,13 @@ npm install
 npm run tauri dev
 ```
 
-Para studies at the level of the person: every course in your **library** is open at once, and one queue asks from all of them. The first time, the library is empty: add one of the courses that ship with the app, or any folder, with **Add course** at the foot of the sidebar. Para opens the whole library each time it starts.
+Para studies at the level of the person: every course in your **library** is open at once, and one queue asks from all of them. The first time, the library is empty: add one of the courses that ship with the app, or any folder, with **+** beside Courses in the sidebar. Para opens the whole library each time it starts.
 
 A course with a problem is not added, and one that develops a problem stays in the library, marked, and is not studied until it is fixed. Its tile says Problems, and opening it lists what is wrong and where. [Checking a course](https://github.com/parameter-org/parameter/blob/main/docs/src/content/docs/course/checking.md) says what each message means.
 
 ## Courses and the session
 
-The sidebar lists your courses, each with a pie of how much is learned. **Play** at its top plays every course, taking turns between them. Selecting a course opens its page:
+The sidebar has **Search** at its top, then your courses, each with a pie of how much is learned and its milestones beneath it, and **+** beside the heading to add one. Selecting a course opens its page:
 
 - **Where it stands**: learned out of total, and how many learned topics have fallen below their target; then the figures, progress, learned, held, learning, pace, and when you should finish, from the topics you learned in the last two weeks; and, once something is learned, topics learned over time against the course's size, carried forward to that date.
 - **Milestones**: each a name, a date, and a target: **learned**, **covered**, or **ready**, which asks that each topic be recalled at least as well as you say on the day, and times reviews in the two weeks before it to make it so. **+ Milestone**, or `G`, makes one, and it opens on a page of its own, where **+ Add topics** adds topics to it; a topic brings what it needs and has not learned. A milestone's page shows its progress, the pace it needs, and whether it is **on track**, **at risk**, or **off track**, and lists its topics. Milestones are listed under their course in the sidebar too. A topic's detail shows its milestones, to open one, take the topic out, or add it to another. The nearest milestone's topics are taught first.
@@ -29,7 +29,7 @@ Selecting a topic opens its detail: its retention curve, from its first answer t
 
 The **session** is the cards, full screen. Escape goes back to the course.
 
-Every action is a command. The **⌘K** button, or Cmd or Ctrl with K, opens the palette, and each command shows its key there, so the keys are learned by using it.
+Search, from the sidebar or Cmd or Ctrl with K, finds any topic, milestone, or course, and every command. With nothing typed it lists what can be done where you are. Each command shows its key, so the keys are learned by using it. Choosing a topic opens its course with the topic's detail.
 
 ### Where your choices are kept
 

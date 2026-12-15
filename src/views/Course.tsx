@@ -66,11 +66,13 @@ export function Course({
   onStudy,
   onLibraryChanged,
   onCommands,
-  onPalette,
   milestone,
   onMilestone,
+  focus,
 }: {
   entry: CourseEntry;
+  /** A topic to select and open, as search asks: its name, and when it was asked for. */
+  focus: { topic: string; at: number } | null;
   /** The milestone open, by its title, or null for the course itself. */
   milestone: string | null;
   onMilestone: (title: string | null) => void;
@@ -81,7 +83,6 @@ export function Course({
   onLibraryChanged: () => void;
   /** How the palette gets this page's commands. */
   onCommands: (get: () => Command[]) => void;
-  onPalette: () => void;
 }) {
   const [study, setStudy] = useState<CourseStudyView | null>(null);
   const [view, setView] = useState<View>("list");
@@ -96,6 +97,16 @@ export function Course({
   useEffect(() => {
     courseStudy(id).then(setStudy, (reason) => setFailed(explain(reason)));
   }, [id]);
+  // A topic found in search: selected, its detail open, and in view.
+  useEffect(() => {
+    if (!focus) return;
+    setSelected(focus.topic);
+    setDetail(true);
+    setView("list");
+    requestAnimationFrame(() =>
+      document.querySelector(`[data-topic="${CSS.escape(focus.topic)}"]`)?.scrollIntoView({ block: "center" }),
+    );
+  }, [focus]);
 
   const topics = course?.topics ?? [];
   const byId = useMemo(() => new Map(topics.map((topic) => [topic.id, topic])), [topics]);
@@ -224,12 +235,6 @@ export function Course({
       { id: "play", label: `Play ${entry.title}`, hint: "course", keys: "P", run: () => void playCourse() },
       { id: "goal", label: "New milestone", hint: "goal", keys: "G", run: () => setGoal({ index: null }) },
       { id: "course settings", label: `${entry.title} settings`, hint: "course", run: () => setEditing(true) },
-      ...milestones.map((one) => ({
-        id: `go ${one.title}`,
-        label: `Go to ${one.title}`,
-        hint: "milestone",
-        run: () => onMilestone(one.title),
-      })),
       ...VIEWS.map((one) => ({
         id: `view ${one}`,
         label: `Show ${VIEW_NAME[one]}`,
@@ -289,7 +294,7 @@ export function Course({
         },
       );
     }
-    return list;
+    return list.map((command) => ({ section: "Here" as const, ...command }));
   };
   // The palette asks for the commands as it opens, so they are always this render's.
   const latest = useRef(commands);
@@ -345,13 +350,6 @@ export function Course({
   return (
     <div className={detail && current ? "pane with-detail" : "pane"}>
       <header className="toolbar" data-tauri-drag-region>
-        <button type="button" className="btn kbd-button" onClick={onPalette} title="Commands (⌘K)">
-          <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true">
-            <circle cx="6" cy="6" r="4.25" />
-            <path d="M9.2 9.2l3 3" />
-          </svg>
-          <span>⌘K</span>
-        </button>
         <CourseMenu
           onSettings={() => setEditing(true)}
           onReveal={() => revealItemInDir(entry.root)}

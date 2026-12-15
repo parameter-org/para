@@ -1401,14 +1401,6 @@ the queue {
   font-weight: 600;
 }
 
-.side-heading {
-  margin: 0 0 4px;
-  padding: 0 8px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ui-faint);
-}
-
 .sidebar-foot {
   margin-top: auto;
 }
@@ -1436,12 +1428,6 @@ the queue {
   box-shadow: var(--ui-shadow);
   font-family: var(--ui);
   font-size: 13px;
-}
-
-.add .popover {
-  bottom: 34px;
-  left: 0;
-  right: 0;
 }
 
 .popover.right {
@@ -1776,84 +1762,6 @@ the queue {
   justify-content: center;
 }
 
-/* The command palette, as Spotlight draws one. */
-
-.palette-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  padding-top: 18vh;
-}
-
-.palette-scrim {
-  all: unset;
-  position: absolute;
-  inset: 0;
-}
-
-.palette {
-  position: relative;
-  width: min(560px, calc(100% - 48px));
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--ui-pop);
-  box-shadow: var(--ui-shadow);
-  font-family: var(--ui);
-}
-
-.palette-field {
-  all: unset;
-  box-sizing: border-box;
-  width: 100%;
-  height: 48px;
-  padding: 0 16px;
-  font-size: 18px;
-  color: var(--ui-ink);
-  border-bottom: 0.5px solid var(--ui-line);
-}
-
-.palette-list {
-  list-style: none;
-  margin: 0;
-  padding: 6px;
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.palette-list button {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--ui-ink);
-}
-
-.palette-list button.on {
-  background: var(--ui-accent);
-  color: #fff;
-}
-
-.palette-list .hint {
-  color: var(--ui-faint);
-}
-
-.palette-list button.on .hint {
-  color: rgb(255 255 255 / 0.75);
-}
-
-.palette-list .quiet {
-  padding: 8px 10px;
-  color: var(--ui-faint);
-}
-
 /* ---------------------------------------------------------------------------------------
    The course page: a summary, milestones, views, the topic list, and its detail panel.
    --------------------------------------------------------------------------------------- */
@@ -1912,24 +1820,6 @@ the queue {
   stroke: currentColor;
   stroke-width: 1.4;
   stroke-linecap: round;
-}
-
-.side-play {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 30px;
-  margin: 0 0 16px;
-  border-radius: 7px;
-  background: var(--ui-accent);
-  color: #fff;
-  font: 600 13px / 1 var(--ui);
-}
-
-.side-play:hover {
-  background: var(--ui-accent-hover);
 }
 
 .course-split {
@@ -3682,4 +3572,235 @@ button,
   content: "›";
   margin: 0 6px;
   color: var(--ui-faint);
+}
+
+/* The sidebar's search, and adding a course beside the courses' heading. */
+
+.side-search {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  margin: 0 0 18px;
+  padding: 0 8px 0 10px;
+  border-radius: 7px;
+  border: 0.5px solid var(--ui-line);
+  background: var(--ui-bg);
+  font: 13px var(--ui);
+  color: var(--ui-faint);
+}
+
+.side-search:hover {
+  color: var(--ui-muted);
+  border-color: color-mix(in srgb, var(--ui-ink) 22%, transparent);
+}
+
+.side-search svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.side-search span {
+  flex: 1;
+}
+
+.side-search kbd {
+  margin: 0;
+}
+
+.side-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 4px;
+  padding: 0 4px 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-faint);
+}
+
+.side-add {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--ui-faint);
+}
+
+.side-add:hover {
+  background: var(--ui-hover);
+  color: var(--ui-ink);
+}
+
+.side-add svg {
+  width: 12px;
+  height: 12px;
+}
+
+.add .popover {
+  top: 24px;
+  right: 0;
+  width: 220px;
+}
+
+/* Search and commands in one, after Raycast and Linear. */
+
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 14vh;
+  background: rgb(0 0 0 / 0.18);
+}
+
+.palette-scrim {
+  all: unset;
+  position: absolute;
+  inset: 0;
+}
+
+.palette {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100% - 48px));
+  max-height: 64vh;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ui-pop);
+  box-shadow:
+    0 0 0 0.5px var(--ui-line),
+    0 24px 64px rgb(0 0 0 / 0.32);
+  font-family: var(--ui);
+}
+
+.palette-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 16px;
+  border-bottom: 0.5px solid var(--ui-line);
+  color: var(--ui-faint);
+}
+
+.palette-search svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.palette-field {
+  all: unset;
+  box-sizing: border-box;
+  flex: 1;
+  height: 52px;
+  font-size: 16px;
+  color: var(--ui-ink);
+}
+
+.palette-field::placeholder {
+  color: var(--ui-faint);
+}
+
+.palette-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.palette-group h3 {
+  margin: 8px 10px 4px;
+  font: 600 11px / 1.3 var(--ui);
+  color: var(--ui-faint);
+}
+
+.palette-group button {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--ui-ink);
+}
+
+.palette-group button.on {
+  background: var(--ui-on);
+}
+
+.palette-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  color: var(--ui-muted);
+}
+
+.palette-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.command-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.palette-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--ui-faint);
+}
+
+.palette-group button kbd {
+  margin-left: auto;
+}
+
+.palette-none {
+  margin: 0;
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ui-faint);
+}
+
+.palette-foot {
+  display: flex;
+  gap: 16px;
+  padding: 8px 14px;
+  border-top: 0.5px solid var(--ui-line);
+  font-size: 11px;
+  color: var(--ui-faint);
+}
+
+.palette-foot kbd {
+  margin: 0 2px 0 0;
 }

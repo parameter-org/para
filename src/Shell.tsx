@@ -1,17 +1,19 @@
-// The app around the person's courses: a sidebar of courses beside the one selected, and a
-// session over the whole window. Play in the sidebar plays every course; a course's own
-// Play plays it alone. The command palette, from its button or Cmd or Ctrl with K, lists
-// every command with its key. Escape leaves a session.
+// The app around the person's courses: a sidebar of courses and their milestones beside the
+// one selected, and a session over the whole window, which a course's Play starts. Search,
+// from the sidebar or Cmd or Ctrl with K, finds any topic, milestone, course, or command.
+// Escape leaves a session.
 
 import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { courseStudy, explain, libraryAdd, queueView, studyBy } from "./api";
+import { courseStudy, explain, libraryAdd, queueView } from "./api";
 import { Session } from "./Session";
 import type { CourseEntry, CourseView, MilestoneView, QueueView } from "./types";
 import { Course } from "./views/Course";
+import { Pie } from "./views/icons";
 import { type Command, Palette } from "./views/Palette";
 import { Settings } from "./views/Settings";
 import { Sidebar } from "./views/Sidebar";
+import { StateIcon } from "./views/TopicList";
 
 export function Shell({
   courses,
@@ -30,6 +32,7 @@ export function Shell({
   const [chosen, setChosen] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
   const [milestone, setMilestone] = useState<string | null>(null);
+  const [focus, setFocus] = useState<{ topic: string; at: number } | null>(null);
   // Each course's milestones, for the sidebar.
   const [milestones, setMilestones] = useState<Map<string, MilestoneView[]>>(new Map());
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -79,14 +82,6 @@ export function Shell({
     setPlanned(fresh?.plan?.mode === "practice" ? (fresh?.items.length ?? 0) : topics.size);
     setStudying(true);
   }, []);
-  const playAll = useCallback(
-    () =>
-      studyBy(null).then(
-        () => void start(),
-        (reason) => setFailed(explain(reason)),
-      ),
-    [start],
-  );
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -122,35 +117,60 @@ export function Shell({
 
   const entry = entries.find((one) => one.id === chosen || one.root === chosen) ?? entries[0] ?? null;
 
-  const commands = useMemo<Command[]>(
-    () => [
-      ...(studying || !paletteOpen ? [] : pageCommands.current()),
-      { id: "play all", label: "Play every course", hint: "play", run: () => void playAll() },
-      ...entries.map((one, index) => ({
-        id: `open ${one.root}`,
-        label: `Go to ${one.title}`,
-        hint: "course",
-        keys: index < 9 ? `⌘${index + 1}` : undefined,
+  const go = useCallback((course: string, title: string | null = null) => {
+    setChosen(course);
+    setMilestone(title);
+    setSettings(false);
+    setStudying(false);
+  }, []);
+
+  // Everything search finds: what can be done here, then every topic, milestone, and course,
+  // and the app's own commands.
+  const commands = useMemo<Command[]>(() => {
+    if (!paletteOpen) return [];
+    const here = studying ? [] : pageCommands.current();
+    const topics = courses.flatMap((course) =>
+      course.topics.map((topic) => ({
+        id: `topic ${course.id} ${topic.id}`,
+        label: topic.title,
+        hint: course.title,
+        section: "Topics" as const,
+        icon: <StateIcon state={topic.status} />,
         run: () => {
-          setChosen(one.id || one.root);
-          setSettings(false);
-          setStudying(false);
+          go(course.id);
+          setFocus({ topic: topic.id, at: Date.now() });
         },
       })),
-      {
-        id: "settings",
-        label: "Settings",
-        hint: "go",
-        keys: "⌘,",
-        run: () => {
-          setSettings(true);
-          setStudying(false);
-        },
-      },
+    );
+    const marks = entries.flatMap((one) =>
+      (milestones.get(one.id) ?? []).map((mark) => ({
+        id: `milestone ${one.id} ${mark.title}`,
+        label: mark.title,
+        hint: one.title,
+        section: "Milestones" as const,
+        icon: <span className="diamond small" aria-hidden="true" />,
+        run: () => go(one.id || one.root, mark.title),
+      })),
+    );
+    const places = entries.map((one, index) => {
+      const topicsOf = courses.find((course) => course.id === one.id)?.topics ?? [];
+      const learned = topicsOf.filter((topic) => topic.learnedAt != null).length;
+      return {
+        id: `course ${one.root}`,
+        label: one.title,
+        hint: `${learned} of ${topicsOf.length} learned`,
+        section: "Courses" as const,
+        icon: <Pie fraction={topicsOf.length ? learned / topicsOf.length : 0} />,
+        keys: index < 9 ? `⌘${index + 1}` : undefined,
+        run: () => go(one.id || one.root),
+      };
+    });
+    const app: Command[] = [
       {
         id: "add",
         label: "Add a course folder…",
         hint: "library",
+        section: "Commands",
         run: () =>
           void chooseFolder({ directory: true, title: "Add a course folder" }).then(async (folder) => {
             if (!folder) return;
@@ -159,9 +179,20 @@ export function Shell({
             else setFailed(`${added.title} has problems and was not added.`);
           }),
       },
-    ],
-    [entries, onLibraryChanged, paletteOpen, playAll, studying],
-  );
+      {
+        id: "settings",
+        label: "Settings",
+        hint: "app",
+        keys: "⌘,",
+        section: "Commands",
+        run: () => {
+          setSettings(true);
+          setStudying(false);
+        },
+      },
+    ];
+    return [...here, ...topics, ...marks, ...places, ...app];
+  }, [courses, entries, go, milestones, onLibraryChanged, paletteOpen, studying]);
 
   const dueBy = new Map<string, number>();
   for (const item of queue?.items ?? []) {
@@ -186,7 +217,7 @@ export function Shell({
           }}
           settings={settings}
           onSettings={() => setSettings(true)}
-          onPlay={() => void playAll()}
+          onSearch={() => setPaletteOpen(true)}
           courses={courses}
           entries={entries}
           dueBy={dueBy}
@@ -215,7 +246,7 @@ export function Shell({
               onLibraryChanged();
             }}
             onCommands={setPageCommands}
-            onPalette={() => setPaletteOpen(true)}
+            focus={focus}
             milestone={milestone}
             onMilestone={setMilestone}
           />
