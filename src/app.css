@@ -3886,3 +3886,12 @@ button,
   left: 0;
   right: auto;
 }
+
+/* No priority is the usual case, so it is shown only on hover, where it says priority can be set. */
+.topic-row .prio-4 {
+  opacity: 0;
+}
+
+.topic-row:hover .prio-4 {
+  opacity: 0.6;
+}
