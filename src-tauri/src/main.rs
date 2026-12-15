@@ -41,6 +41,8 @@ fn main() {
             study::set_milestones,
             study::topic_history,
             study::set_course_settings,
+            study::load_milestones,
+            study::save_milestone,
             settings::app_settings,
             settings::set_retention,
         ])

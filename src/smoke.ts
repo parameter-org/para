@@ -198,9 +198,24 @@ async function places(lines: string[]): Promise<void> {
   await until(() => !document.querySelector(".course-settings"), "the course settings put back");
   lines.push("course settings: priority 2 kept, then put back");
 
-  // A milestone, made with a name and a date, opens on its own page; a topic is added to it, and
-  // it shows under its course in the sidebar; then it is deleted.
-  document.querySelector<HTMLButtonElement>(".add-goal")?.click();
+  // Two topics picked, as Cmd-click picks them, make a milestone from the bar; it opens on its
+  // own page with them and what they need, and shows under its course in the sidebar.
+  const rowsNow = [...document.querySelectorAll<HTMLElement>(".topic-list [data-topic] .topic-main")].slice(0, 2);
+  for (const one of rowsNow) one.dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
+  await until(() => document.querySelector(".picked-bar"), "the picked bar");
+  lines.push(`picked: ${document.querySelector(".picked-count")?.textContent}`);
+  (
+    await until(() => document.querySelector<HTMLButtonElement>(".picked-bar .select-button"), "Add to milestone")
+  ).click();
+  (
+    await until(
+      () =>
+        [...document.querySelectorAll<HTMLButtonElement>(".picked-bar .select-menu button")].find((b) =>
+          b.textContent?.includes("New milestone"),
+        ),
+      "New milestone in the bar",
+    )
+  ).click();
   const title = await until(
     () => document.querySelector<HTMLInputElement>(".milestone-form .form-title"),
     "the milestone form",
@@ -209,8 +224,6 @@ async function places(lines: string[]): Promise<void> {
   await wait(50);
   document.querySelector<HTMLButtonElement>(".milestone-form button[type=submit]")?.click();
   await until(() => document.querySelector(".milestone-page"), "the milestone's page");
-  (await until(() => document.querySelector<HTMLButtonElement>("[data-add-topics]"), "Add topics")).click();
-  (await until(() => document.querySelector<HTMLButtonElement>(".add-topics-list button"), "a topic to add")).click();
   const held = await until(() => {
     const found = document.querySelectorAll(".topic-list [data-topic]");
     return found.length ? found : null;

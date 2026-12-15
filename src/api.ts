@@ -150,6 +150,16 @@ export function setRetention(value: number): Promise<void> {
   return invoke<void>("set_retention", { value });
 }
 
+/** Load the milestones in a file into a course, replacing any of the same title. */
+export function loadMilestones(course: string, path: string): Promise<CourseStudyView> {
+  return invoke<CourseStudyView>("load_milestones", { course, path });
+}
+
+/** Save one of a course's milestones to a file, to share. */
+export function saveMilestone(course: string, title: string, path: string): Promise<void> {
+  return invoke<void>("save_milestone", { course, title, path });
+}
+
 export function smokeEnabled(): Promise<boolean> {
   return invoke<boolean>("smoke_enabled");
 }

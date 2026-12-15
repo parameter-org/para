@@ -1312,6 +1312,45 @@ pub fn set_milestones(
     })
 }
 
+/// Load the milestones in a file into a course, replacing any of the same title.
+#[tauri::command]
+pub fn load_milestones(
+    course: String,
+    path: String,
+    app: AppHandle,
+    open: State<Open>,
+) -> Result<CourseStudyView, String> {
+    let text = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
+    let loaded = CourseStudy::milestones_in(&text).map_err(|error| format!("{path}: {}", error.message))?;
+    with_library(&open, |library| {
+        change_study(&app, library, &course, |file, _| {
+            file.merge_milestones(loaded);
+            Ok(())
+        })
+    })
+}
+
+/// Save one of a course's milestones to a file, to share.
+#[tauri::command]
+pub fn save_milestone(
+    course: String,
+    title: String,
+    path: String,
+    app: AppHandle,
+    open: State<Open>,
+) -> Result<(), String> {
+    with_library(&open, |library| {
+        let source = library.course(&course)?.session.course().manifest.source.clone();
+        let file = read_course_study(&app, &source)?;
+        let milestone = file
+            .milestones
+            .iter()
+            .find(|one| one.title == title)
+            .ok_or_else(|| format!("there is no milestone `{title}`"))?;
+        fs::write(&path, CourseStudy::milestone_file(&source, milestone)).map_err(|error| format!("{path}: {error}"))
+    })
+}
+
 /// One topic's answers and recall over time.
 #[tauri::command]
 pub fn topic_history(course: String, topic: String, open: State<Open>) -> Result<TopicHistory, String> {

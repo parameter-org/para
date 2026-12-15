@@ -3804,3 +3804,85 @@ button,
 .palette-foot kbd {
   margin: 0 2px 0 0;
 }
+
+/* Picking several topics, after Linear: a box at the start of each row, shown on hover or once
+   any is picked, and a bar of what can be done to them. */
+
+.pick-box {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: -2px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ui-faint);
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+.topic-row:hover .pick-box,
+.topic-list.picking .pick-box {
+  opacity: 1;
+}
+
+.pick-box.on {
+  opacity: 1;
+  border-color: var(--ui-accent);
+  background:
+    var(--ui-accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3.6 7.2l2.2 2.2 4.6-4.8' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+}
+
+.topic-row.picked .topic-main {
+  background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+}
+
+.tree-pick {
+  display: none;
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font: 500 11px / 1.2 var(--ui);
+  color: var(--ui-muted);
+}
+
+.tree-head:hover .tree-pick {
+  display: inline-block;
+}
+
+.tree-pick:hover {
+  background: var(--ui-on);
+  color: var(--ui-ink);
+}
+
+.picked-bar {
+  position: fixed;
+  z-index: 25;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(calc(-50% + 116px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  background: var(--ui-pop);
+  box-shadow:
+    0 0 0 0.5px var(--ui-line),
+    0 12px 36px rgb(0 0 0 / 0.28);
+  font: 13px var(--ui);
+}
+
+.picked-count {
+  margin-right: 6px;
+  font-weight: 600;
+  color: var(--ui-ink);
+  white-space: nowrap;
+}
+
+.picked-bar .select-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: auto;
+}

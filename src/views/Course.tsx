@@ -4,12 +4,15 @@
 // are added. A selected topic opens its detail beside the list. Every action is a command
 // with a key, listed in the command palette.
 
+import { open as openFile, save as saveFile } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   courseStudy,
   explain,
   libraryRemove,
+  loadMilestones,
+  saveMilestone,
   setCourseSettings,
   setMilestones,
   setTopicChoice,
@@ -37,16 +40,7 @@ import { endOfDay, milestoneProgress, project, type Standing, shortDate } from "
 import { Select } from "./Select";
 import { Problems } from "./Sidebar";
 import { until } from "./shared";
-import {
-  type Drop,
-  GROUP_BY,
-  type GroupBy,
-  label,
-  PRIORITY_NAME,
-  PriorityIcon,
-  StateIcon,
-  TopicList,
-} from "./TopicList";
+import { type Drop, GROUP_BY, type GroupBy, label, PRIORITY_NAME, PriorityIcon, TopicList } from "./TopicList";
 
 type View = "list" | "map";
 const VIEWS: View[] = ["list", "map"];
@@ -90,6 +84,9 @@ export function Course({
   const [detail, setDetail] = useState(false);
   const [goal, setGoal] = useState<{ index: number | null } | null>(null);
   const [editing, setEditing] = useState(false);
+  // Topics picked for something done to several at once, and the last one picked, where a range starts.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const anchor = useRef<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [now] = useState(() => Date.now() / 1000);
 
@@ -188,11 +185,73 @@ export function Course({
     add(topic);
     return setMembers(index, members);
   };
-  const removeFrom = (index: number, topic: string) => {
+  const removeFrom = (index: number, topic: string) => removeManyFrom(index, [topic]);
+  const addManyTo = (index: number, many: string[]) => {
     const members = new Set(milestones[index].holds);
-    members.delete(topic);
+    const add = (one: string) => {
+      if (members.has(one)) return;
+      members.add(one);
+      for (const need of byId.get(one)?.requires ?? []) if (byId.get(need)?.learnedAt == null) add(need);
+    };
+    for (const one of many) add(one);
     return setMembers(index, members);
   };
+  const removeManyFrom = (index: number, many: string[]) => {
+    const members = new Set(milestones[index].holds);
+    for (const one of many) members.delete(one);
+    return setMembers(index, members);
+  };
+
+  const pick = (ids: string[], how: "toggle" | "range" | "add") => {
+    // Each builds on the picks as they now are, so quick clicks in a row all count.
+    const from = anchor.current;
+    setPicked((before) => {
+      const next = new Set(before);
+      if (how === "add") for (const one of ids) next.add(one);
+      else if (how === "toggle") {
+        for (const one of ids) {
+          if (next.has(one)) next.delete(one);
+          else next.add(one);
+        }
+      } else {
+        // From the last one picked to this one, in the order on screen.
+        const shown = [...document.querySelectorAll<HTMLElement>(".topic-list [data-topic]")].map(
+          (element) => element.dataset.topic ?? "",
+        );
+        const to = shown.indexOf(ids[0]);
+        const start = from ? shown.indexOf(from) : to;
+        const [low, high] = start < to ? [start, to] : [to, start];
+        for (const one of shown.slice(Math.max(0, low), high + 1)) next.add(one);
+      }
+      return next;
+    });
+    anchor.current = ids[ids.length - 1] ?? anchor.current;
+  };
+  const pickedList = () => topics.map((topic) => topic.id).filter((one) => picked.has(one));
+  // Things done to every picked topic at once.
+  const forPicked = async (change: (topic: string) => Partial<TopicChoice>) => {
+    try {
+      let last: CourseStudyView | null = null;
+      for (const one of pickedList()) last = await setTopicChoice(id, one, { ...choice(one), ...change(one) });
+      if (last) changed(last);
+    } catch (reason) {
+      fail(reason);
+    }
+  };
+  const loadMilestone = () =>
+    void openFile({ title: "Load a milestone", filters: [{ name: "Milestone", extensions: ["toml"] }] }).then(
+      (path) => {
+        if (typeof path === "string") loadMilestones(id, path).then(changed, fail);
+      },
+    );
+  const shareMilestone = (title: string) =>
+    void saveFile({
+      title: "Share a milestone",
+      defaultPath: `${title.replace(/[^\w -]+/g, "").trim() || "milestone"}.toml`,
+      filters: [{ name: "Milestone", extensions: ["toml"] }],
+    }).then((path) => {
+      if (path) saveMilestone(id, title, path).catch(fail);
+    });
 
   // A topic moved: before another, or to the end, and into a priority. The order is the
   // learner's within each priority, so a topic moved among others of another priority takes theirs.
@@ -233,7 +292,17 @@ export function Course({
   const commands = (): Command[] => {
     const list: Command[] = [
       { id: "play", label: `Play ${entry.title}`, hint: "course", keys: "P", run: () => void playCourse() },
-      { id: "goal", label: "New milestone", hint: "goal", keys: "G", run: () => setGoal({ index: null }) },
+      {
+        id: "goal",
+        label: picked.size ? `New milestone from ${picked.size} picked` : "New milestone",
+        hint: "milestone",
+        keys: "G",
+        run: () => setGoal({ index: null }),
+      },
+      { id: "load milestone", label: "Load a milestone…", hint: "from a file", run: loadMilestone },
+      ...(opened
+        ? [{ id: "share", label: `Share ${opened.title}…`, hint: "to a file", run: () => shareMilestone(opened.title) }]
+        : []),
       { id: "course settings", label: `${entry.title} settings`, hint: "course", run: () => setEditing(true) },
       ...VIEWS.map((one) => ({
         id: `view ${one}`,
@@ -336,6 +405,8 @@ export function Course({
     else if (key === "p") void playCourse();
     else if (key === "g") setGoal({ index: null });
     else if (key === "v") setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]);
+    else if (key === "x" && selected) pick([selected], "toggle");
+    else if (key === "Escape" && picked.size) setPicked(new Set());
     else if (key === "Escape" && detail) setDetail(false);
     else if (key === "Escape" && milestone != null) onMilestone(null);
     else handled = false;
@@ -352,6 +423,7 @@ export function Course({
       <header className="toolbar" data-tauri-drag-region>
         <CourseMenu
           onSettings={() => setEditing(true)}
+          onLoad={loadMilestone}
           onReveal={() => revealItemInDir(entry.root)}
           onRemove={() => libraryRemove(entry.id, entry.root).then(onLibraryChanged, fail)}
         />
@@ -373,7 +445,7 @@ export function Course({
               fallback={study?.newPerDay ?? null}
               onBack={() => onMilestone(null)}
               onEdit={() => setGoal({ index: open })}
-              onAdd={(topic) => void addTo(open, topic)}
+              onShare={() => shareMilestone(opened.title)}
             />
           ) : (
             <>
@@ -428,8 +500,20 @@ export function Course({
               }
               onSave={(next) => {
                 const list = milestones.map(plain);
-                if (goal.index == null) list.push(next);
-                else list[goal.index] = { ...next, topics: list[goal.index].topics };
+                // A new milestone holds the topics picked, or the one selected, and what they need.
+                const chosen = picked.size ? pickedList() : selected ? [selected] : [];
+                const members = new Set<string>();
+                const add = (one: string) => {
+                  if (members.has(one)) return;
+                  members.add(one);
+                  for (const need of byId.get(one)?.requires ?? []) if (byId.get(need)?.learnedAt == null) add(need);
+                };
+                for (const one of chosen) add(one);
+                const holds = topics.map((topic) => topic.id).filter((one) => members.has(one));
+                if (goal.index == null) {
+                  list.push({ ...next, topics: holds });
+                  setPicked(new Set());
+                } else list[goal.index] = { ...next, topics: list[goal.index].topics };
                 list.sort((left, right) => left.by.localeCompare(right.by));
                 void saveMilestones(list);
                 setGoal(null);
@@ -440,32 +524,7 @@ export function Course({
           ) : null}
 
           {opened ? null : (
-            <>
-              <ProgressView topics={inScope} targetOf={targetOf} now={now} finish={finish} milestones={milestones} />
-              <section className="milestone-list" aria-label="Milestones">
-                <header className="section-head">
-                  <h2>Milestones</h2>
-                  {entry.open ? (
-                    <button type="button" className="add-goal" onClick={() => setGoal({ index: null })}>
-                      + Milestone <kbd>G</kbd>
-                    </button>
-                  ) : null}
-                </header>
-                {milestones.map((one) => (
-                  <MilestoneRow
-                    key={`${one.title} ${one.by}`}
-                    milestone={one}
-                    topics={topics}
-                    now={now}
-                    fallback={study?.newPerDay ?? null}
-                    onOpen={() => onMilestone(one.title)}
-                  />
-                ))}
-                {!milestones.length ? (
-                  <p className="section-empty">A milestone is some topics and a date: an exam, a week of class.</p>
-                ) : null}
-              </section>
-            </>
+            <ProgressView topics={inScope} targetOf={targetOf} now={now} finish={finish} milestones={milestones} />
           )}
 
           <div className="tabs" role="tablist">
@@ -508,6 +567,8 @@ export function Course({
                 setDetail(true);
               }}
               onMove={moved}
+              picked={picked}
+              onPick={pick}
             />
           ) : null}
           {view === "map" ? (
@@ -523,6 +584,25 @@ export function Course({
           ) : null}
         </div>
 
+        {picked.size ? (
+          <PickedBar
+            count={picked.size}
+            milestones={milestones}
+            inMilestone={open != null && open >= 0 ? open : null}
+            onAddTo={(index) => {
+              void addManyTo(index, pickedList());
+              setPicked(new Set());
+            }}
+            onNewMilestone={() => setGoal({ index: null })}
+            onRemoveFrom={(index) => {
+              void removeManyFrom(index, pickedList());
+              setPicked(new Set());
+            }}
+            onPriority={(priority) => void forPicked(() => ({ priority: priority === 4 ? null : priority }))}
+            onLater={() => void forPicked(() => ({ state: "later" }))}
+            onClear={() => setPicked(new Set())}
+          />
+        ) : null}
         {detail && current ? (
           <TopicDetail
             course={id}
@@ -565,41 +645,8 @@ function plain(milestone: MilestoneView): Milestone {
   };
 }
 
-/** A milestone on the course page, as Linear lists them: its name, date, how far along, and how it stands. */
-function MilestoneRow({
-  milestone,
-  topics,
-  now,
-  fallback,
-  onOpen,
-}: {
-  milestone: MilestoneView;
-  topics: TopicCard[];
-  now: number;
-  fallback: number | null;
-  onOpen: () => void;
-}) {
-  const progress = milestoneProgress(milestone, topics, now, fallback);
-  const fraction = progress.total ? progress.learned / progress.total : 0;
-  return (
-    <button
-      type="button"
-      className={`milestone-line standing-${progress.standing}`}
-      data-milestone={milestone.title}
-      onClick={onOpen}
-    >
-      <span className="diamond" aria-hidden="true" />
-      <span className="milestone-line-title">{milestone.title}</span>
-      <span className="milestone-line-date">{shortDate(endOfDay(milestone.by))}</span>
-      <span className="milestone-line-count">
-        {progress.total ? `${progress.learned} of ${progress.total}` : "No topics yet"}
-      </span>
-      <span className="milestone-line-bar" aria-hidden="true">
-        <span style={{ width: `${fraction * 100}%` }} />
-      </span>
-      <span className="standing">{progress.total ? STANDING[progress.standing] : ""}</span>
-    </button>
-  );
+function perWeek(value: number): string {
+  return value >= 10 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/, "");
 }
 
 /** A milestone's own page: where it stands, the pace it needs, and adding topics to it. Its
@@ -612,7 +659,7 @@ function MilestonePage({
   fallback,
   onBack,
   onEdit,
-  onAdd,
+  onShare,
 }: {
   course: string;
   milestone: MilestoneView;
@@ -621,7 +668,7 @@ function MilestonePage({
   fallback: number | null;
   onBack: () => void;
   onEdit: () => void;
-  onAdd: (topic: string) => void;
+  onShare: () => void;
 }) {
   const progress = milestoneProgress(milestone, topics, now, fallback);
   const fraction = progress.total ? progress.learned / progress.total : 0;
@@ -691,109 +738,20 @@ function MilestonePage({
         </div>
       </dl>
       <div className="milestone-actions">
-        <AddTopics topics={topics} members={new Set(milestone.holds)} onAdd={onAdd} />
         <button type="button" className="btn" onClick={onEdit}>
           Edit
         </button>
+        <button type="button" className="btn" onClick={onShare}>
+          Share…
+        </button>
       </div>
       {!milestone.holds.length ? (
-        <p className="section-empty">Add the topics this milestone is for. What each needs comes with it.</p>
+        <p className="section-empty">
+          No topics yet. In the course, pick topics, then Add to milestone. What each needs comes with it.
+        </p>
       ) : null}
     </div>
   );
-}
-
-/** Adding topics to a milestone: a searchable menu of the course's topics not in it yet. */
-function AddTopics({
-  topics,
-  members,
-  onAdd,
-}: {
-  topics: TopicCard[];
-  members: Set<string>;
-  onAdd: (topic: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [at, setAt] = useState(0);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [open]);
-  const words = text.trim().toLowerCase();
-  const left = topics.filter((topic) => !members.has(topic.id) && topic.title.toLowerCase().includes(words));
-  const add = (topic: TopicCard | undefined) => {
-    if (!topic) return;
-    onAdd(topic.id);
-    setText("");
-    setAt(0);
-  };
-  return (
-    <div className="add-topics" ref={box}>
-      <button type="button" className="btn primary" data-add-topics onClick={() => setOpen(!open)}>
-        + Add topics
-      </button>
-      {open ? (
-        <div className="select-menu add-topics-menu" role="dialog" aria-label="Add topics">
-          <input
-            // biome-ignore lint/a11y/noAutofocus: the menu opens to be typed in
-            autoFocus
-            className="add-topics-field"
-            placeholder="Find a topic"
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-              setAt(0);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                setOpen(false);
-              } else if (event.key === "ArrowDown") {
-                event.preventDefault();
-                setAt((place) => Math.min(left.length - 1, place + 1));
-              } else if (event.key === "ArrowUp") {
-                event.preventDefault();
-                setAt((place) => Math.max(0, place - 1));
-              } else if (event.key === "Enter") {
-                event.preventDefault();
-                add(left[at]);
-              }
-            }}
-          />
-          <div className="add-topics-list">
-            {left.map((topic, index) => (
-              <button
-                key={topic.id}
-                type="button"
-                className={index === at ? "on" : ""}
-                onMouseEnter={() => setAt(index)}
-                onClick={() => add(topic)}
-              >
-                <StateIcon state={topic.status} />
-                {topic.title}
-              </button>
-            ))}
-            {!left.length ? (
-              <p className="group-empty">
-                {members.size === topics.length ? "Every topic is in it" : "No topic matches"}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function perWeek(value: number): string {
-  return value >= 10 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/, "");
 }
 
 /** Making or changing a milestone: its name, its date, and what must be true by it. Its
@@ -1095,10 +1053,12 @@ const STATE: Record<TopicCard["status"], string> = {
 
 function CourseMenu({
   onSettings,
+  onLoad,
   onReveal,
   onRemove,
 }: {
   onSettings: () => void;
+  onLoad: () => void;
   onReveal: () => void;
   onRemove: () => void;
 }) {
@@ -1131,6 +1091,9 @@ function CourseMenu({
         <div className="popover right" role="menu">
           <button type="button" role="menuitem" onClick={pick(onSettings)}>
             Course settings…
+          </button>
+          <button type="button" role="menuitem" onClick={pick(onLoad)}>
+            Load a milestone…
           </button>
           <button type="button" role="menuitem" onClick={pick(onReveal)}>
             Show in folder
@@ -1228,5 +1191,66 @@ function CourseSettingsForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** What can be done to the topics picked, after Linear's bar: add them to a milestone, or a new
+ *  one, give them a priority, set them aside, or take them out of the milestone in view. */
+function PickedBar({
+  count,
+  milestones,
+  inMilestone,
+  onAddTo,
+  onNewMilestone,
+  onRemoveFrom,
+  onPriority,
+  onLater,
+  onClear,
+}: {
+  count: number;
+  milestones: MilestoneView[];
+  inMilestone: number | null;
+  onAddTo: (index: number) => void;
+  onNewMilestone: () => void;
+  onRemoveFrom: (index: number) => void;
+  onPriority: (priority: number) => void;
+  onLater: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="picked-bar" role="toolbar" aria-label="Picked topics">
+      <span className="picked-count">{count} picked</span>
+      <Select<number>
+        label="Add to milestone"
+        value={-1}
+        options={[
+          { value: -1, label: "Add to milestone" },
+          ...milestones.map((one, index) => ({
+            value: index,
+            label: one.title,
+            icon: <span className="diamond small" aria-hidden="true" />,
+          })),
+          { value: -2, label: "New milestone…" },
+        ]}
+        onChange={(index) => (index === -2 ? onNewMilestone() : index >= 0 ? onAddTo(index) : undefined)}
+      />
+      {inMilestone != null ? (
+        <button type="button" className="btn" onClick={() => onRemoveFrom(inMilestone)}>
+          Remove from milestone
+        </button>
+      ) : null}
+      <Select<number>
+        label="Priority"
+        value={0}
+        options={[{ value: 0, label: "Priority" }, ...PRIORITIES]}
+        onChange={(priority) => priority && onPriority(priority)}
+      />
+      <button type="button" className="btn" onClick={onLater}>
+        Later
+      </button>
+      <button type="button" className="btn icon" aria-label="Clear" title="Clear (Esc)" onClick={onClear}>
+        ×
+      </button>
+    </div>
   );
 }

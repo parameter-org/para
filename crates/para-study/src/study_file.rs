@@ -315,6 +315,46 @@ impl StudyFile {
         }
     }
 
+    /// The milestones in a milestone file: one shared to load into a course,
+    /// written as a study file is, with `[[milestone]]` tables, or as one
+    /// milestone's keys at the top.
+    pub fn milestones_in(text: &str) -> Result<Vec<Milestone>, Error> {
+        // One milestone's keys at the top: its `topics` is a list, where a
+        // study file's is a table, so it is read as a milestone first.
+        if let Ok(one) = toml::from_str::<Milestone>(text) {
+            let checked = StudyFile {
+                milestones: vec![one],
+                ..StudyFile::default()
+            };
+            checked.check()?;
+            return Ok(checked.milestones);
+        }
+        let file = StudyFile::parse(text)?;
+        if file.milestones.is_empty() {
+            return Err(err("there is no milestone in it"));
+        }
+        Ok(file.milestones)
+    }
+
+    /// A milestone as a file to share: its course's source, and the milestone.
+    pub fn milestone_file(source: &str, milestone: &Milestone) -> String {
+        StudyFile {
+            source: source.to_string(),
+            milestones: vec![milestone.clone()],
+            ..StudyFile::default()
+        }
+        .to_toml()
+    }
+
+    /// Add milestones, replacing any of the same title, in date order.
+    pub fn merge_milestones(&mut self, loaded: Vec<Milestone>) {
+        for milestone in loaded {
+            self.milestones.retain(|one| one.title != milestone.title);
+            self.milestones.push(milestone);
+        }
+        self.milestones.sort_by(|left, right| left.by.cmp(&right.by));
+    }
+
     /// Follow a course's renamed topics: `renamed` maps an old name to the
     /// name now.
     pub fn follow(&mut self, renamed: &BTreeMap<String, String>) {
@@ -399,6 +439,24 @@ by = "2027-02-10"
         assert_eq!(own.target_for("a", 0.9), 0.98);
         assert!(StudyFile::parse("retention = 1.2").is_err());
         assert!(StudyFile::parse("[retention-by-priority]\n4 = 0.9").is_err());
+    }
+
+    #[test]
+    fn a_shared_milestone_reads_back_and_replaces_one_of_its_title() {
+        let file = StudyFile::parse(FILE).unwrap();
+        let shared = StudyFile::milestone_file("github.com/someone/course", &file.milestones[0]);
+        let loaded = StudyFile::milestones_in(&shared).unwrap();
+        assert_eq!(loaded, file.milestones);
+        // One milestone's keys at the top of a file read too.
+        let bare = StudyFile::milestones_in("title = \"Final\"\ntopics = [\"*\"]\nby = \"2027-05-01\"\n").unwrap();
+        assert_eq!(bare[0].title, "Final");
+        assert!(StudyFile::milestones_in("title = \"Bad\"\ntopics = []\nby = \"soon\"\n").is_err());
+        let mut mine = file.clone();
+        let mut changed = file.milestones[0].clone();
+        changed.by = "2027-03-01".into();
+        mine.merge_milestones(vec![changed, bare[0].clone()]);
+        assert_eq!(mine.milestones.len(), 2);
+        assert_eq!(mine.milestones[0].by, "2027-03-01");
     }
 
     #[test]

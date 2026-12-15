@@ -47,7 +47,13 @@ export function TopicList({
   milestones,
   onSelect,
   onMove,
+  picked,
+  onPick,
 }: {
+  /** The topics picked for something done to several at once. */
+  picked: Set<string>;
+  /** Pick or unpick topics: one toggled, a range to it, or several at once. */
+  onPick: (topics: string[], how: "toggle" | "range" | "add") => void;
   course: string;
   topics: TopicCard[];
   groupBy: GroupBy;
@@ -175,7 +181,7 @@ export function TopicList({
         key={topic.id}
         data-topic={topic.id}
         data-row={group.sortable ? topic.id : undefined}
-        className={`topic-row${selected === topic.id ? " on" : ""}${lifting ? " lifting" : ""}${
+        className={`topic-row${selected === topic.id ? " on" : ""}${picked.has(topic.id) ? " picked" : ""}${lifting ? " lifting" : ""}${
           drop && drop.group === group.key && drop.before === topic.id && drag?.topic !== topic.id ? " drop-before" : ""
         }${topic.status === "locked" || later ? " faint" : ""}`}
         style={depth ? ({ "--depth": depth } as React.CSSProperties) : undefined}
@@ -187,10 +193,26 @@ export function TopicList({
             if (!group.sortable || event.button !== 0) return;
             press.current = { topic: topic.id, group: group.key, x: event.clientX, y: event.clientY };
           }}
-          onClick={() => {
-            if (!dragged.current) onSelect(topic.id);
+          onClick={(event) => {
+            if (dragged.current) return;
+            // As Linear does: Cmd or Ctrl picks one more, Shift picks up to it, a plain click opens it.
+            if (event.metaKey || event.ctrlKey) onPick([topic.id], "toggle");
+            else if (event.shiftKey) onPick([topic.id], "range");
+            else onSelect(topic.id);
           }}
         >
+          <span
+            className={picked.has(topic.id) ? "pick-box on" : "pick-box"}
+            role="checkbox"
+            aria-checked={picked.has(topic.id)}
+            aria-label={`Pick ${topic.title}`}
+            tabIndex={-1}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPick([topic.id], event.shiftKey ? "range" : "toggle");
+            }}
+            onKeyDown={() => {}}
+          />
           <PriorityIcon priority={priority} />
           <StateIcon state={state} />
           <span className="topic-title">{topic.title}</span>
@@ -223,13 +245,14 @@ export function TopicList({
           topics={topics}
           isLater={isLater}
           row={(topic, depth) => row(topic, SECTION, depth)}
+          onPickAll={(ids) => onPick(ids, "add")}
         />
       </div>
     );
   }
 
   return (
-    <div className={drag ? "topic-list dragging" : "topic-list"} ref={list}>
+    <div className={`topic-list${drag ? " dragging" : ""}${picked.size ? " picking" : ""}`} ref={list}>
       {groups.map((group) => (
         <GroupBlock
           key={group.key}
@@ -375,11 +398,14 @@ function SectionTree({
   topics,
   isLater,
   row,
+  onPickAll,
 }: {
   course: string;
   topics: TopicCard[];
   isLater: (topic: string) => boolean;
   row: (topic: TopicCard, depth: number) => React.ReactNode;
+  /** Pick every topic of a section. */
+  onPickAll: (topics: string[]) => void;
 }) {
   const key = `para.outline.${course}`;
   const [closed, setClosed] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(key) ?? "[]")));
@@ -399,7 +425,17 @@ function SectionTree({
         const open = !closed.has(child.path);
         return (
           <div key={child.path} className="tree-folder">
-            <button type="button" className="tree-head" aria-expanded={open} onClick={() => toggle(child.path)}>
+            <button
+              type="button"
+              className="tree-head"
+              aria-expanded={open}
+              title="⌘-click to pick the whole section"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey)
+                  onPickAll(everyTopic(child).map((topic) => topic.id));
+                else toggle(child.path);
+              }}
+            >
               <span className={open ? "caret open" : "caret"} aria-hidden="true" />
               <FolderIcon open={open} />
               <span className="tree-name">{label(child.name)}</span>
@@ -408,6 +444,18 @@ function SectionTree({
               </span>
               <span className="tree-count">
                 {learned}/{all.length}
+              </span>
+              <span
+                className="tree-pick"
+                role="button"
+                tabIndex={-1}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onPickAll(everyTopic(child).map((topic) => topic.id));
+                }}
+                onKeyDown={() => {}}
+              >
+                Pick all
               </span>
             </button>
             {open ? level(child, depth + 1) : null}
