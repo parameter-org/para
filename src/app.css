@@ -3920,3 +3920,22 @@ button,
   border-color: transparent;
   color: #fff;
 }
+
+.course-settings-page .pane-title {
+  margin-bottom: 20px;
+}
+
+.confirm {
+  display: flex;
+  gap: 8px;
+}
+
+.btn.destructive {
+  background: var(--bad);
+  border-color: transparent;
+  color: #fff;
+}
+
+.btn.destructive:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 85%, black);
+}

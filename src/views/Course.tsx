@@ -303,7 +303,13 @@ export function Course({
       ...(opened
         ? [{ id: "share", label: `Share ${opened.title}…`, hint: "to a file", run: () => shareMilestone(opened.title) }]
         : []),
-      { id: "course settings", label: `${entry.title} settings`, hint: "course", run: () => setEditing(true) },
+      {
+        id: "course settings",
+        label: `${entry.title} settings`,
+        hint: "course",
+        keys: "⌘;",
+        run: () => setEditing(true),
+      },
       ...VIEWS.map((one) => ({
         id: `view ${one}`,
         label: `Show ${VIEW_NAME[one]}`,
@@ -376,7 +382,7 @@ export function Course({
   // The keys, while nothing is being typed and no dialog is open.
   const keyed = useRef<(event: KeyboardEvent) => void>(() => {});
   keyed.current = (event: KeyboardEvent) => {
-    const target = event.target as HTMLElement | null;
+    const target = event.target instanceof HTMLElement ? event.target : null;
     if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
     if (target?.closest("input, textarea, select, [contenteditable], [role=dialog], .card")) return;
     // The topics in the order they are on screen.
@@ -406,6 +412,7 @@ export function Course({
     else if (key === "g") setGoal({ index: null });
     else if (key === "v") setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]);
     else if (key === "x" && selected) pick([selected], "toggle");
+    else if (key === "Escape" && editing) setEditing(false);
     else if (key === "Escape" && picked.size) setPicked(new Set());
     else if (key === "Escape" && detail) setDetail(false);
     else if (key === "Escape" && milestone != null) onMilestone(null);
@@ -435,156 +442,157 @@ export function Course({
       </header>
 
       <div className="course-split">
-        <div className="pane-body">
-          {opened && open != null ? (
-            <MilestonePage
-              course={entry.title}
-              milestone={opened}
-              topics={topics}
-              now={now}
-              fallback={study?.newPerDay ?? null}
-              onBack={() => onMilestone(null)}
-              onEdit={() => setGoal({ index: open })}
-              onShare={() => shareMilestone(opened.title)}
-            />
-          ) : (
-            <>
-              <h1 className="pane-title">
-                <span className="pane-icon">
-                  <Pie fraction={inScope.length ? learned.length / inScope.length : 0} />
-                </span>
-                {entry.title}
-              </h1>
-              {entry.open ? (
-                <p className="pane-sub" data-summary>
-                  {learned.length} of {inScope.length} learned
-                  {slipping ? ` · ${slipping} below target` : ""}
-                  {finish.done ? " · done" : finish.at ? ` · ~ ${shortDate(finish.at)} at your pace` : ""}
-                </p>
-              ) : (
-                <Problems title="Problems" items={entry.diagnostics} />
-              )}
-            </>
-          )}
-          {failed ? (
-            <p className="error" role="alert">
-              {failed}
-            </p>
-          ) : null}
-          {study?.problem ? <p className="error">{study.problem}</p> : null}
-
-          {editing && study ? (
-            <CourseSettingsForm
+        {editing && study ? (
+          <div className="pane-body settings">
+            <CourseSettingsPage
+              entry={entry}
               study={study}
-              onCancel={() => setEditing(false)}
-              onSave={(settings) =>
-                setCourseSettings(id, settings).then((next) => {
-                  changed(next);
-                  setEditing(false);
-                }, fail)
-              }
+              onBack={() => setEditing(false)}
+              onSave={(settings) => setCourseSettings(id, settings).then(changed, fail)}
+              onLoad={loadMilestone}
+              onReveal={() => revealItemInDir(entry.root)}
+              onRemove={() => libraryRemove(entry.id, entry.root).then(onLibraryChanged, fail)}
             />
-          ) : null}
-          {goal ? (
-            <MilestoneForm
-              initial={goal.index == null ? null : milestones[goal.index]}
-              onCancel={() => setGoal(null)}
-              onDelete={
-                goal.index == null
-                  ? undefined
-                  : () => {
-                      void saveMilestones(milestones.filter((_, index) => index !== goal.index).map(plain));
-                      setGoal(null);
-                      onMilestone(null);
-                    }
-              }
-              onSave={(next) => {
-                const list = milestones.map(plain);
-                // A new milestone holds the topics picked, or the one selected, and what they need.
-                const chosen = picked.size ? pickedList() : selected ? [selected] : [];
-                const members = new Set<string>();
-                const add = (one: string) => {
-                  if (members.has(one)) return;
-                  members.add(one);
-                  for (const need of byId.get(one)?.requires ?? []) if (byId.get(need)?.learnedAt == null) add(need);
-                };
-                for (const one of chosen) add(one);
-                const holds = topics.map((topic) => topic.id).filter((one) => members.has(one));
-                if (goal.index == null) {
-                  list.push({ ...next, topics: holds });
-                  setPicked(new Set());
-                } else list[goal.index] = { ...next, topics: list[goal.index].topics };
-                list.sort((left, right) => left.by.localeCompare(right.by));
-                void saveMilestones(list);
-                setGoal(null);
-                // A new milestone opens, to have topics added to it.
-                onMilestone(next.title);
-              }}
-            />
-          ) : null}
+          </div>
+        ) : (
+          <div className="pane-body">
+            {opened && open != null ? (
+              <MilestonePage
+                course={entry.title}
+                milestone={opened}
+                topics={topics}
+                now={now}
+                fallback={study?.newPerDay ?? null}
+                onBack={() => onMilestone(null)}
+                onEdit={() => setGoal({ index: open })}
+                onShare={() => shareMilestone(opened.title)}
+              />
+            ) : (
+              <>
+                <h1 className="pane-title">
+                  <span className="pane-icon">
+                    <Pie fraction={inScope.length ? learned.length / inScope.length : 0} />
+                  </span>
+                  {entry.title}
+                </h1>
+                {entry.open ? (
+                  <p className="pane-sub" data-summary>
+                    {learned.length} of {inScope.length} learned
+                    {slipping ? ` · ${slipping} below target` : ""}
+                    {finish.done ? " · done" : finish.at ? ` · ~ ${shortDate(finish.at)} at your pace` : ""}
+                  </p>
+                ) : (
+                  <Problems title="Problems" items={entry.diagnostics} />
+                )}
+              </>
+            )}
+            {failed ? (
+              <p className="error" role="alert">
+                {failed}
+              </p>
+            ) : null}
+            {study?.problem ? <p className="error">{study.problem}</p> : null}
 
-          {opened ? null : (
-            <ProgressView topics={inScope} targetOf={targetOf} now={now} finish={finish} milestones={milestones} />
-          )}
+            {goal ? (
+              <MilestoneForm
+                initial={goal.index == null ? null : milestones[goal.index]}
+                onCancel={() => setGoal(null)}
+                onDelete={
+                  goal.index == null
+                    ? undefined
+                    : () => {
+                        void saveMilestones(milestones.filter((_, index) => index !== goal.index).map(plain));
+                        setGoal(null);
+                        onMilestone(null);
+                      }
+                }
+                onSave={(next) => {
+                  const list = milestones.map(plain);
+                  // A new milestone holds the topics picked, or the one selected, and what they need.
+                  const chosen = picked.size ? pickedList() : selected ? [selected] : [];
+                  const members = new Set<string>();
+                  const add = (one: string) => {
+                    if (members.has(one)) return;
+                    members.add(one);
+                    for (const need of byId.get(one)?.requires ?? []) if (byId.get(need)?.learnedAt == null) add(need);
+                  };
+                  for (const one of chosen) add(one);
+                  const holds = topics.map((topic) => topic.id).filter((one) => members.has(one));
+                  if (goal.index == null) {
+                    list.push({ ...next, topics: holds });
+                    setPicked(new Set());
+                  } else list[goal.index] = { ...next, topics: list[goal.index].topics };
+                  list.sort((left, right) => left.by.localeCompare(right.by));
+                  void saveMilestones(list);
+                  setGoal(null);
+                  // A new milestone opens, to have topics added to it.
+                  onMilestone(next.title);
+                }}
+              />
+            ) : null}
 
-          <div className="tabs" role="tablist">
-            {VIEWS.map((one) => (
-              <button
-                key={one}
-                type="button"
-                role="tab"
-                aria-selected={view === one}
-                className={view === one ? "on" : ""}
-                title="V cycles views"
-                onClick={() => setView(one)}
-              >
-                {VIEW_NAME[one]}
-              </button>
-            ))}
-            <span className="tabs-space" />
+            {opened ? null : (
+              <ProgressView topics={inScope} targetOf={targetOf} now={now} finish={finish} milestones={milestones} />
+            )}
+
+            <div className="tabs" role="tablist">
+              {VIEWS.map((one) => (
+                <button
+                  key={one}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === one}
+                  className={view === one ? "on" : ""}
+                  title="V cycles views"
+                  onClick={() => setView(one)}
+                >
+                  {VIEW_NAME[one]}
+                </button>
+              ))}
+              <span className="tabs-space" />
+              {view === "list" ? (
+                <span className="group-by">
+                  <span>Group by</span>
+                  <Select<GroupBy> label="Group by" value={groupBy} options={GROUP_BY} onChange={chooseGroup} />
+                </span>
+              ) : null}
+            </div>
+
             {view === "list" ? (
-              <span className="group-by">
-                <span>Group by</span>
-                <Select<GroupBy> label="Group by" value={groupBy} options={GROUP_BY} onChange={chooseGroup} />
-              </span>
+              <TopicList
+                course={id}
+                topics={opened ? topics.filter((topic) => opened.holds.includes(topic.id)) : topics}
+                groupBy={groupBy}
+                upNext={opened ? upNext.filter((topic) => opened.holds.includes(topic.id)) : upNext}
+                selected={selected}
+                priorityOf={priorityOf}
+                targetOf={targetOf}
+                isLater={isLater}
+                isKnown={isKnown}
+                milestones={opened ? milestones.filter((one) => one !== opened) : milestones}
+                onSelect={(topic) => {
+                  setSelected(topic);
+                  setDetail(true);
+                }}
+                onMove={moved}
+                picked={picked}
+                onPick={pick}
+              />
+            ) : null}
+            {view === "map" ? (
+              <PrereqMap
+                topics={opened ? topics.filter((topic) => opened.holds.includes(topic.id)) : topics}
+                later={new Set(topics.filter((topic) => isLater(topic.id)).map((topic) => topic.id))}
+                selected={selected}
+                onSelect={(topic) => {
+                  setSelected(topic);
+                  setDetail(true);
+                }}
+              />
             ) : null}
           </div>
-
-          {view === "list" ? (
-            <TopicList
-              course={id}
-              topics={opened ? topics.filter((topic) => opened.holds.includes(topic.id)) : topics}
-              groupBy={groupBy}
-              upNext={opened ? upNext.filter((topic) => opened.holds.includes(topic.id)) : upNext}
-              selected={selected}
-              priorityOf={priorityOf}
-              targetOf={targetOf}
-              isLater={isLater}
-              isKnown={isKnown}
-              milestones={opened ? milestones.filter((one) => one !== opened) : milestones}
-              onSelect={(topic) => {
-                setSelected(topic);
-                setDetail(true);
-              }}
-              onMove={moved}
-              picked={picked}
-              onPick={pick}
-            />
-          ) : null}
-          {view === "map" ? (
-            <PrereqMap
-              topics={opened ? topics.filter((topic) => opened.holds.includes(topic.id)) : topics}
-              later={new Set(topics.filter((topic) => isLater(topic.id)).map((topic) => topic.id))}
-              selected={selected}
-              onSelect={(topic) => {
-                setSelected(topic);
-                setDetail(true);
-              }}
-            />
-          ) : null}
-        </div>
-
-        {picked.size ? (
+        )}
+        {picked.size && !editing ? (
           <PickedBar
             count={picked.size}
             milestones={milestones}
@@ -1121,90 +1129,151 @@ function CourseMenu({
   );
 }
 
-/** A course's own settings: its priority among your courses, how much new a day, and how firmly it is kept. */
-function CourseSettingsForm({
+/** A course's own settings, on a page of their own, as the app's are: how it is studied, its
+ *  milestones, where it is, and taking it out of the library. A change is kept as it is made. */
+function CourseSettingsPage({
+  entry,
   study,
+  onBack,
   onSave,
-  onCancel,
+  onLoad,
+  onReveal,
+  onRemove,
 }: {
+  entry: CourseEntry;
   study: CourseStudyView;
+  onBack: () => void;
   onSave: (settings: CourseSettings) => void;
-  onCancel: () => void;
+  onLoad: () => void;
+  onReveal: () => void;
+  onRemove: () => void;
 }) {
-  const [priority, setPriority] = useState(study.priority ?? 4);
+  const now: CourseSettings = {
+    priority: study.priority ?? 4,
+    newPerDay: study.newPerDay,
+    minutesPerDay: study.minutesPerDay,
+    retention: study.retention,
+  };
+  const save = (change: Partial<CourseSettings>) => onSave({ ...now, ...change });
   const [newPerDay, setNewPerDay] = useState(study.newPerDay == null ? "" : String(study.newPerDay));
   const [minutes, setMinutes] = useState(study.minutesPerDay == null ? "" : String(study.minutesPerDay));
-  const [retention, setRetention] = useState<number | null>(study.retention);
+  const [sure, setSure] = useState(false);
   const count = (text: string) => (text.trim() === "" ? null : Math.max(0, Math.round(Number(text))));
-  return (
-    <form
-      className="milestone-form course-settings"
-      role="dialog"
-      aria-label="Course settings"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave({ priority, newPerDay: count(newPerDay), minutesPerDay: count(minutes), retention });
-      }}
+  const number = (text: string, set: (text: string) => void, key: "newPerDay" | "minutesPerDay") => (
+    <input
+      aria-label={key === "newPerDay" ? "New topics a day" : "Minutes a day"}
+      className="number"
+      inputMode="numeric"
+      placeholder="Any"
+      value={text}
+      onChange={(event) => set(event.target.value.replace(/[^0-9]/g, ""))}
+      onBlur={() => count(text) !== now[key] && save({ [key]: count(text) })}
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          onCancel();
-        }
+        if (event.key === "Enter") (event.target as HTMLInputElement).blur();
       }}
-    >
-      <div className="setting-row">
-        <span className="setting-name">
-          Priority
-          <span className="setting-hint">Higher comes up more often in Play</span>
-        </span>
-        <Select<number> label="Course priority" value={priority} options={PRIORITIES} onChange={setPriority} />
-      </div>
-      <label className="setting-row">
-        <span className="setting-name">New topics a day</span>
-        <input
-          className="number"
-          inputMode="numeric"
-          placeholder="Any"
-          value={newPerDay}
-          onChange={(event) => setNewPerDay(event.target.value.replace(/[^0-9]/g, ""))}
-        />
-      </label>
-      <label className="setting-row">
-        <span className="setting-name">
-          Minutes a day
-          <span className="setting-hint">After these, only reviews</span>
-        </span>
-        <input
-          className="number"
-          inputMode="numeric"
-          placeholder="Any"
-          value={minutes}
-          onChange={(event) => setMinutes(event.target.value.replace(/[^0-9]/g, ""))}
-        />
-      </label>
-      <div className="setting-row">
-        <span className="setting-name">Retention</span>
-        <Select<number | null>
-          label="Retention"
-          value={retention}
-          options={[
-            { value: null, label: `Yours, ${Math.round(study.learnerRetention * 100)}%` },
-            ...[0.8, 0.85, 0.9, 0.93, 0.95, 0.97].map((one) => ({ value: one, label: `${Math.round(one * 100)}%` })),
-          ]}
-          onChange={setRetention}
-        />
-      </div>
-      <div className="form-actions">
-        <span className="spacer" />
-        <button type="button" className="btn" onClick={onCancel}>
-          Cancel
+    />
+  );
+  return (
+    <div className="course-settings-page">
+      <nav className="crumbs page-crumbs">
+        <button type="button" className="crumb" onClick={onBack}>
+          {entry.title}
         </button>
-        <button type="submit" className="btn primary">
-          Save
-        </button>
-      </div>
-    </form>
+        <span>Settings</span>
+      </nav>
+      <h1 className="pane-title">Settings</h1>
+
+      <section className="setting-group">
+        <h2>Studying</h2>
+        <div className="setting-row">
+          <span className="setting-name">
+            Priority
+            <span className="setting-hint">Higher comes up more often when several courses are studied</span>
+          </span>
+          <Select<number>
+            label="Course priority"
+            value={now.priority ?? 4}
+            options={PRIORITIES}
+            onChange={(priority) => save({ priority })}
+          />
+        </div>
+        <div className="setting-row">
+          <span className="setting-name">
+            New topics a day
+            <span className="setting-hint">Empty for no limit</span>
+          </span>
+          {number(newPerDay, setNewPerDay, "newPerDay")}
+        </div>
+        <div className="setting-row">
+          <span className="setting-name">
+            Minutes a day
+            <span className="setting-hint">After these, only reviews</span>
+          </span>
+          {number(minutes, setMinutes, "minutesPerDay")}
+        </div>
+        <div className="setting-row">
+          <span className="setting-name">
+            Retention
+            <span className="setting-hint">How likely you are to recall a topic when it comes back</span>
+          </span>
+          <Select<number | null>
+            label="Retention"
+            value={now.retention}
+            options={[
+              { value: null, label: `Yours, ${Math.round(study.learnerRetention * 100)}%` },
+              ...[0.8, 0.85, 0.9, 0.93, 0.95, 0.97].map((one) => ({ value: one, label: `${Math.round(one * 100)}%` })),
+            ]}
+            onChange={(retention) => save({ retention })}
+          />
+        </div>
+      </section>
+
+      <section className="setting-group">
+        <h2>Milestones</h2>
+        <div className="setting-row">
+          <span className="setting-name">
+            Load a milestone
+            <span className="setting-hint">From a file, such as one a teacher shares</span>
+          </span>
+          <button type="button" className="btn" onClick={onLoad}>
+            Choose…
+          </button>
+        </div>
+      </section>
+
+      <section className="setting-group">
+        <h2>Course</h2>
+        <div className="setting-row">
+          <span className="setting-name">
+            Folder
+            <span className="setting-hint mono">{entry.root}</span>
+          </span>
+          <button type="button" className="btn" onClick={onReveal}>
+            Show
+          </button>
+        </div>
+        <div className="setting-row">
+          <span className="setting-name">
+            Remove from library
+            <span className="setting-hint">Your answers stay in your log, and come back if you add it again</span>
+          </span>
+          {sure ? (
+            <span className="confirm">
+              <button type="button" className="btn" onClick={() => setSure(false)}>
+                Keep
+              </button>
+              <button type="button" className="btn destructive" onClick={onRemove}>
+                Remove
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="btn" onClick={() => setSure(true)}>
+              Remove…
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
   );
 }
 

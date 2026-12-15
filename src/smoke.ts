@@ -170,40 +170,35 @@ async function places(lines: string[]): Promise<void> {
     "the topic taught again",
   );
 
-  // The course's own settings: priority 2 is kept, and its form shows it again.
-  document.querySelector<HTMLButtonElement>(".toolbar .menu > button")?.click();
-  (
-    await until(
-      () =>
-        [...document.querySelectorAll<HTMLButtonElement>(".popover button")].find(
-          (b) => b.textContent === "Course settings…",
-        ),
-      "Course settings in the menu",
-    )
-  ).click();
-  await until(() => document.querySelector(".course-settings"), "the course settings");
-  await choose(".course-settings", "High");
-  await until(() => shows(".course-settings") === "High", "High chosen");
-  document.querySelector<HTMLButtonElement>(".course-settings button[type=submit]")?.click();
-  await until(() => !document.querySelector(".course-settings"), "the course settings saved");
-  document.querySelector<HTMLButtonElement>(".toolbar .menu > button")?.click();
-  (
-    await until(
-      () =>
-        [...document.querySelectorAll<HTMLButtonElement>(".popover button")].find(
-          (b) => b.textContent === "Course settings…",
-        ),
-      "Course settings again",
-    )
-  ).click();
-  await until(() => document.querySelector(".course-settings"), "the form again");
+  // The course's own settings, a page of their own: High is kept as it is chosen, there when the
+  // page opens again, then put back.
+  const openSettings = async () => {
+    document.querySelector<HTMLButtonElement>(".toolbar .menu > button")?.click();
+    (
+      await until(
+        () =>
+          [...document.querySelectorAll<HTMLButtonElement>(".popover button")].find(
+            (b) => b.textContent === "Course settings…",
+          ),
+        "Course settings in the menu",
+      )
+    ).click();
+    await until(() => document.querySelector(".course-settings-page"), "the course's settings");
+  };
+  await openSettings();
+  await choose(".course-settings-page .setting-group:first-of-type .setting-row:first-of-type", "High");
   await wait(300);
-  if (shows(".course-settings") !== "High") {
-    throw new Error(`priority 2 was not kept: the form shows ${shows(".course-settings")}`);
-  }
-  await choose(".course-settings", "No priority");
-  document.querySelector<HTMLButtonElement>(".course-settings button[type=submit]")?.click();
-  await until(() => !document.querySelector(".course-settings"), "the course settings put back");
+  key({ key: "Escape" });
+  await until(() => !document.querySelector(".course-settings-page"), "back to the course");
+  await openSettings();
+  await until(
+    () => shows(".course-settings-page .setting-group:first-of-type .setting-row:first-of-type") === "High",
+    "High kept",
+  );
+  await choose(".course-settings-page .setting-group:first-of-type .setting-row:first-of-type", "No priority");
+  await wait(300);
+  key({ key: "Escape" });
+  await until(() => !document.querySelector(".course-settings-page"), "back to the course again");
   lines.push("course settings: priority 2 kept, then put back");
 
   // Two topics picked, as Cmd-click picks them, make a milestone from the bar; it opens on its
