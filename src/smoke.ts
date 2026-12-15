@@ -132,6 +132,71 @@ async function places(lines: string[]): Promise<void> {
     ?.click();
   await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .flag.p4`), "priority 4 again");
 
+  // Known: the topic is to be checked, not taught, and says so; then back.
+  [...document.querySelectorAll<HTMLButtonElement>(".detail-actions button")]
+    .find((b) => b.textContent?.startsWith("I know it"))
+    ?.click();
+  await until(
+    () => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .chip.known`),
+    "the topic marked known",
+  );
+  lines.push("known: a topic marked to be checked without its lesson");
+  [...document.querySelectorAll<HTMLButtonElement>(".detail-actions button")]
+    .find((b) => b.textContent?.startsWith("Teach it"))
+    ?.click();
+  await until(
+    () => !document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .chip.known`),
+    "the topic taught again",
+  );
+
+  // The course's own settings: priority 2 is kept, and its form shows it again.
+  document.querySelector<HTMLButtonElement>(".toolbar .menu > button")?.click();
+  (
+    await until(
+      () =>
+        [...document.querySelectorAll<HTMLButtonElement>(".popover button")].find(
+          (b) => b.textContent === "Course settings…",
+        ),
+      "Course settings in the menu",
+    )
+  ).click();
+  await until(() => document.querySelector(".course-settings"), "the course settings");
+  [...document.querySelectorAll<HTMLButtonElement>(".course-settings .priority-pick button")]
+    .find((b) => b.textContent?.trim() === "2")
+    ?.click();
+  await until(
+    () => document.querySelector(".course-settings .priority-pick button.on")?.textContent?.trim() === "2",
+    "2 chosen",
+  );
+  document.querySelector<HTMLButtonElement>(".course-settings button[type=submit]")?.click();
+  await until(() => !document.querySelector(".course-settings"), "the course settings saved");
+  document.querySelector<HTMLButtonElement>(".toolbar .menu > button")?.click();
+  (
+    await until(
+      () =>
+        [...document.querySelectorAll<HTMLButtonElement>(".popover button")].find(
+          (b) => b.textContent === "Course settings…",
+        ),
+      "Course settings again",
+    )
+  ).click();
+  await until(() => document.querySelector(".course-settings"), "the form again");
+  await wait(300);
+  if (document.querySelector(".course-settings .priority-pick button.on")?.textContent?.trim() !== "2") {
+    const shown = [...document.querySelectorAll(".course-settings .priority-pick button")].map(
+      (b) => `${b.textContent?.trim()}${b.classList.contains("on") ? "*" : ""}`,
+    );
+    throw new Error(
+      `priority 2 was not kept: ${shown.join(" ")}; ${document.querySelector(".pane .error")?.textContent ?? "no error"}`,
+    );
+  }
+  [...document.querySelectorAll<HTMLButtonElement>(".course-settings .priority-pick button")]
+    .find((b) => b.textContent?.trim() === "4")
+    ?.click();
+  document.querySelector<HTMLButtonElement>(".course-settings button[type=submit]")?.click();
+  await until(() => !document.querySelector(".course-settings"), "the course settings put back");
+  lines.push("course settings: priority 2 kept, then put back");
+
   // A milestone, made in its form, shows as a card with where it stands; then it is deleted.
   document.querySelector<HTMLButtonElement>(".add-goal")?.click();
   const title = await until(
@@ -177,6 +242,23 @@ async function places(lines: string[]): Promise<void> {
   lines.push("practised one topic from its detail");
   key({ key: "Escape" });
   await until(() => document.querySelector("[data-study]"), "the course page again");
+
+  // Settings: Dark darkens the window, and System gives it back to the device.
+  document.querySelector<HTMLButtonElement>("[data-settings]")?.click();
+  (
+    await until(() => document.querySelector<HTMLButtonElement>('[data-theme-choice="dark"]'), "the theme choice")
+  ).click();
+  const shade = () => getComputedStyle(document.querySelector(".window") as Element).backgroundColor;
+  await until(() => document.documentElement.dataset.theme === "dark", "the dark theme set");
+  const dark = shade();
+  document.querySelector<HTMLButtonElement>('[data-theme-choice="system"]')?.click();
+  await until(() => !document.documentElement.dataset.theme, "the theme back to the device's");
+  lines.push(`settings: dark is ${dark}, system is ${shade()}`);
+  if (dark === shade() && !matchMedia("(prefers-color-scheme: dark)").matches) {
+    throw new Error(`the dark theme did not darken the window: ${dark}`);
+  }
+  document.querySelector<HTMLButtonElement>(".sidebar [data-course]")?.click();
+  await until(() => document.querySelector("[data-study]"), "back to the course");
 
   // The palette opens with its key, lists commands with their keys, finds one, and closes.
   key({ key: "k", metaKey: true });

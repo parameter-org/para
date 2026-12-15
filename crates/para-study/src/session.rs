@@ -347,6 +347,11 @@ impl Session {
         self.rules = rules;
     }
 
+    /// The learner's retention target, which a course or a topic may raise.
+    pub fn retention(&self) -> f32 {
+        self.retention
+    }
+
     pub fn rules(&self) -> &Rules {
         &self.rules
     }
@@ -513,8 +518,14 @@ impl Session {
         let mut cards = Vec::new();
         let days: Vec<u64> = (0..30u64).rev().map(|back| now.saturating_sub(back * 86_400)).collect();
         for (id, topic) in &self.course.topics {
-            let view = &progress.topics[id];
-            let locked = topic.requires.iter().any(|required| !progress.topics[required].learned);
+            // When it comes due is by its own target, which its priority may raise.
+            let own = self
+                .replay
+                .topic(&self.graph, id, now, self.rules.target_for(id, self.retention))?
+                .expect("every topic has a view");
+            let view = &own;
+            let locked = !self.rules.known.contains(id)
+                && topic.requires.iter().any(|required| !progress.topics[required].learned);
             cards.push((
                 topic.order,
                 TopicCard {
@@ -548,7 +559,7 @@ impl Session {
     pub fn topic_history(&self, topic: &str, now: u64) -> Result<TopicHistory, Error> {
         let view = self
             .replay
-            .topic(&self.graph, topic, now, self.retention)?
+            .topic(&self.graph, topic, now, self.rules.target_for(topic, self.retention))?
             .ok_or_else(|| err(format!("there is no topic `{topic}`")))?;
         let answers: Vec<HistoryAnswer> = self
             .replay
@@ -581,9 +592,18 @@ impl Session {
             curve,
             now,
             until,
-            target: self.retention,
+            target: self.rules.target_for(topic, self.retention),
             stability: view.memory.map(|memory| memory.stability),
         })
+    }
+
+    /// The chance of recalling each of `topics` at `at`, from memory as it
+    /// stands: `None` for a topic never answered.
+    pub fn recall_at(&self, topics: &[String], at: u64) -> Vec<Option<f32>> {
+        topics
+            .iter()
+            .map(|id| self.replay.recall_over(id, &[at]).first().copied().flatten())
+            .collect()
     }
 
     pub fn current_step(&self, now: u64) -> Result<Option<Step>, Error> {
@@ -613,7 +633,8 @@ impl Session {
         let topic = &self.course.topics[topic_id];
         Ok(Some(Step {
             kind: chosen.task.kind,
-            show_lesson: chosen.task.kind == Kind::Teach && view.answers == 0,
+            // A topic the learner says they know is checked without its lesson.
+            show_lesson: chosen.task.kind == Kind::Teach && view.answers == 0 && !self.rules.known.contains(topic_id),
             has_lesson: !topic.lesson.is_empty(),
             topic: topic_id.clone(),
             title: topic.title.clone(),

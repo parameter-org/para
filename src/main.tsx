@@ -2,6 +2,7 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { watchLinks } from "./links";
+import { applyTheme } from "./theme";
 import "./app.css";
 import "./mathml.css";
 
@@ -28,6 +29,7 @@ class Crash extends React.Component<{ children: React.ReactNode }, { failed: str
 const root = document.querySelector<HTMLElement>(".app");
 if (!root) throw new Error("index.html has no .app element.");
 watchLinks();
+applyTheme();
 createRoot(root).render(
   <Crash>
     <App />

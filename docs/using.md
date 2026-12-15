@@ -21,13 +21,13 @@ A course with a problem is not added, and one that develops a problem stays in t
 The sidebar lists your courses, each with a pie of how much is learned. **Play** at its top plays every course, taking turns between them. Selecting a course opens its page:
 
 - **One line of where it stands**: learned out of total, how many learned topics have fallen below the retention target, and when you should finish at your pace, from the topics you learned in the last two weeks.
-- **Milestones**: some topics, a date, and a target, **learned** or **covered**. Each shows how far along it is, the pace it needs, and whether it is **on track**, **at risk**, or **off track**. **+ Milestone**, or `G`, makes one; selecting one changes or deletes it. The nearest milestone's topics are taught first.
+- **Milestones**: some topics, a date, and a target: **learned**, **covered**, or **ready**, which asks that each be recalled at least as well as you say on the day, and times reviews in the two weeks before it to make it so. Each shows how far along it is, the pace it needs, and whether it is **on track**, **at risk**, or **off track**. **+ Milestone**, or `G`, makes one; selecting one changes or deletes it. The nearest milestone's topics are taught first.
 - **List**: topics grouped as Learning, Up next, Learned, and Later. Up next is in your order: drag a topic, or `⌥↑` `⌥↓`. A topic moved next to one of another priority takes that priority, and what a topic needs always comes before it.
 - **Outline**: the course's sections as a tree, each with how much of it is learned. Folders open and close.
 - **Timeline**: topics learned and those still held above target, over time, with the expected finish and your milestones' dates.
 - **Map**: what each topic needs, as a graph. Hovering a topic lights what it needs and what it unlocks.
 
-Selecting a topic opens its detail: its retention curve, from its first answer to its next review; its numbers; what it needs and unlocks; its priority, 1 to 4; **Later**, which leaves it out until it is brought back; a note; and **Practise**, which plays that topic alone. **▶ Play** on the page plays only that course.
+Selecting a topic opens its detail: its retention curve, from its first answer to its next review; its numbers; what it needs and unlocks; its priority, 1 to 4, which orders Up next and holds topics of priority 1 to 3 to a higher retention target, 95%, 93%, and 91%, never below the course's; **Later**, which leaves it out until it is brought back; **I know it**, which asks its questions first, without the lesson, whatever it needs, and makes it learned once they are passed; a note; and **Practise**, which plays that topic alone. **▶ Play** on the page plays only that course. **Course settings…**, in its ⋯ menu, sets its priority among your courses, which makes it come up more often in Play; how many new topics a day; minutes a day, after which only its reviews come up; and a retention target of its own.
 
 The **session** is the cards, full screen. Escape goes back to the course.
 
@@ -57,11 +57,13 @@ When nothing is left, the session says so, with how many you answered and how ma
 | Cmd or Ctrl with L | Opens or closes the lesson above a question. |
 | Escape, in a session | Goes back to the course. |
 | Cmd or Ctrl with K | Opens the command palette. |
+| Cmd or Ctrl with comma | Opens Settings. |
 | Cmd or Ctrl with 1 to 9 | Goes to that course. |
 | `↑` `↓`, `J` `K` | Moves between topics, on a course's page. |
 | Enter, Space | Practises the selected topic, or opens its detail. |
 | `1` to `4` | Gives the selected topic that priority. |
 | `L` | Later, or back. |
+| `⇧K` | I know it, or teach it after all. |
 | `⌥↑` `⌥↓` | Moves it up or down in Up next. |
 | `G`, `V`, `P` | A new milestone, the next view, Play this course. |
 
@@ -88,11 +90,15 @@ The app also notes how long each answer took. It does not ask how hard an answer
 
 A label is worked out for display each time. It is not stored.
 
+## Settings
+
+**Settings**, at the foot of the sidebar, has the theme, which follows the device unless you choose Light or Dark; your retention target; where your log, study files, and settings are kept; and every key. Para uses the device's own font, accent colour, and reduced motion.
+
 ## Retention
 
 The target is how likely you should be to recall a topic at the moment it comes back. The default is `0.9`. A higher target means more reviews and less forgetting.
 
-Set your own in `config.toml` in the app's config folder:
+Set it in Settings, or in `config.toml` in the app's config folder:
 
 ```toml
 retention = 0.9

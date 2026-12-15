@@ -19,8 +19,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use para_study::{
-    Milestone, Mode, Outcome, Plan, QueueItem, Reply, Rules, Stats, Step, StudyFile as CourseStudy, TopicChoice,
-    TopicHistory, TopicState, Why,
+    DEFAULT_PRIORITY, Deadline, Milestone, Mode, Outcome, Plan, QueueItem, READY_RECALL, Reply, Rules, Stats, Step,
+    StudyFile as CourseStudy, Target, TopicChoice, TopicHistory, TopicState, Why,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -147,6 +147,26 @@ fn migrate(app: &AppHandle, study: &mut StudyFile, source: &str) -> Result<(), S
 /// Today, `YYYY-MM-DD`, by the learner's calendar.
 fn today_date() -> String {
     jiff::ZonedDateTime::now().date().to_string()
+}
+
+/// Days since 1970-01-01 of a date written `YYYY-MM-DD`, by the civil calendar.
+fn days_of(date: &str) -> Option<i64> {
+    let mut parts = date.split('-').map(|part| part.parse::<i64>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    // Howard Hinnant's days_from_civil.
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let of_era = year - era * 400;
+    let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+    let of_cycle = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    Some(era * 146_097 + of_cycle - 719_468)
+}
+
+/// The end of the learner's day on a date: when a milestone for that date ends.
+fn end_of(date: &str) -> Option<u64> {
+    let ahead = days_of(date)? - days_of(&today_date())?;
+    let end = day_start() as i64 + (ahead + 1) * 86_400 - 1;
+    u64::try_from(end).ok()
 }
 
 /// The learner's own plans.
@@ -458,8 +478,14 @@ pub fn apply(app: &AppHandle, library: &mut Library) -> Result<(), String> {
             );
         }
         // A study file that cannot be read changes nothing; the course page says what is wrong with it.
+        let file = read_course_study(app, &course.session.course().manifest.source);
+        course.priority = file
+            .as_ref()
+            .ok()
+            .and_then(|file| file.priority)
+            .unwrap_or(DEFAULT_PRIORITY);
         let loaded = course.session.course();
-        if let Ok(file) = read_course_study(app, &loaded.manifest.source) {
+        if let Ok(file) = file {
             rules
                 .set_aside
                 .extend(loaded.topics.keys().filter(|id| file.is_later(id)).cloned());
@@ -472,6 +498,40 @@ pub fn apply(app: &AppHandle, library: &mut Library) -> Result<(), String> {
             if found.is_none() && file.new_per_day.is_some() {
                 rules.new_per_day = file.new_per_day;
             }
+            // Its minutes for the day spent: reviews go on, nothing new is started.
+            if let Some(minutes) = file.minutes_per_day {
+                let spent = course
+                    .session
+                    .stats(now, today, 1)
+                    .map(|stats| stats.days.first().map_or(0.0, |day| day.seconds))
+                    .unwrap_or(0.0);
+                if spent >= f64::from(minutes) * 60.0 {
+                    rules.new_per_day = Some(0);
+                }
+            }
+            let learner = course.session.retention();
+            rules.targets = loaded
+                .topics
+                .keys()
+                .map(|id| (id.clone(), file.target_for(id, learner)))
+                .filter(|(_, target)| (*target - learner).abs() > f32::EPSILON)
+                .collect();
+            rules.known = loaded.topics.keys().filter(|id| file.is_known(id)).cloned().collect();
+            // Ready milestones still to come: reviews timed to their dates.
+            rules.deadlines = file
+                .milestones
+                .iter()
+                .filter(|milestone| milestone.target == Target::Ready)
+                .filter_map(|milestone| {
+                    let at = end_of(&milestone.by)?;
+                    (at >= now).then(|| Deadline {
+                        topics: file.milestone_topics(milestone, loaded).into_iter().collect(),
+                        at,
+                        recall: milestone.recall.unwrap_or(READY_RECALL),
+                        lead: 14 * 86_400,
+                    })
+                })
+                .collect();
             // The nearest milestone still to come: its topics before the others.
             let date = today_date();
             if let Some(milestone) = file
@@ -505,6 +565,17 @@ pub struct PersonItem {
     pub item: QueueItem,
 }
 
+/// How far apart a course's turns are, by its priority: a priority 1 course
+/// has three turns for every one of a priority 4 course.
+fn course_weight(priority: u8) -> f32 {
+    match priority {
+        1 => 1.0,
+        2 => 1.5,
+        3 => 2.0,
+        _ => 3.0,
+    }
+}
+
 fn rank(why: Why) -> u8 {
     match why {
         Why::Pinned => 0,
@@ -524,7 +595,8 @@ pub fn person_queue(library: &Library, now: u64) -> Result<Vec<PersonItem>, Stri
     struct Keyed {
         item: PersonItem,
         rank: u8,
-        turn: usize,
+        /// A course's turns come round sooner the higher its priority.
+        turn: f32,
         course: usize,
         head: bool,
     }
@@ -543,7 +615,7 @@ pub fn person_queue(library: &Library, now: u64) -> Result<Vec<PersonItem>, Stri
             let turn = turns.entry(rank).or_default();
             all.push(Keyed {
                 rank,
-                turn: *turn,
+                turn: *turn as f32 * course_weight(course.priority),
                 course: index,
                 head: place == 0,
                 item: PersonItem {
@@ -561,7 +633,7 @@ pub fn person_queue(library: &Library, now: u64) -> Result<Vec<PersonItem>, Stri
             if left.item.item.why == Why::Practice && right.item.item.why == Why::Practice {
                 asked_ago(right).total_cmp(&asked_ago(left))
             } else {
-                left.turn.cmp(&right.turn)
+                left.turn.total_cmp(&right.turn)
             }
             .then(left.course.cmp(&right.course))
         })
@@ -959,6 +1031,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_date_is_counted_in_days_from_1970() {
+        assert_eq!(days_of("1970-01-01"), Some(0));
+        assert_eq!(days_of("2000-03-01"), Some(11_017));
+        assert_eq!(
+            days_of("2027-02-10").zip(days_of("2027-02-09")).map(|(a, b)| a - b),
+            Some(1)
+        );
+        assert_eq!(days_of("soon"), None);
+    }
+
+    #[test]
     fn the_choices_file_reads_back_what_was_written() {
         let mut study = StudyFile {
             plan: Some("course/abc/midterm".into()),
@@ -1016,6 +1099,7 @@ mod tests {
             id: crate::commands::course_id(source),
             session,
             modules: BTreeMap::new(),
+            priority: para_study::DEFAULT_PRIORITY,
         }
     }
 
@@ -1074,6 +1158,13 @@ mod tests {
 pub struct CourseStudyView {
     pub priority: Option<u8>,
     pub new_per_day: Option<u32>,
+    pub minutes_per_day: Option<u32>,
+    /// The course's own retention target, when it has one.
+    pub retention: Option<f32>,
+    /// The learner's retention target, which the course's replaces.
+    pub learner_retention: f32,
+    /// Each topic's target: the course's, raised by its priority.
+    pub targets: BTreeMap<String, f32>,
     pub topics: BTreeMap<String, TopicChoice>,
     pub milestones: Vec<MilestoneView>,
     /// Every topic, in the learner's order: by priority, by hand, then the author's.
@@ -1092,24 +1183,48 @@ pub struct MilestoneView {
     pub milestone: Milestone,
     /// The topics it holds, of those the course has.
     pub holds: Vec<String>,
+    /// The recall of each topic it holds on its date, from memory as it
+    /// stands, for those answered: what a Ready target is measured by.
+    pub recall_on_date: BTreeMap<String, f32>,
 }
 
 fn study_view(app: &AppHandle, library: &mut Library, course: &str) -> Result<CourseStudyView, String> {
-    let loaded = library.course(course)?.session.course();
+    let session = &library.course(course)?.session;
+    let loaded = session.course();
     let (file, problem) = match read_course_study(app, &loaded.manifest.source) {
         Ok(file) => (file, None),
         Err(problem) => (CourseStudy::default(), Some(problem)),
     };
+    let learner = session.retention();
     Ok(CourseStudyView {
         priority: file.priority,
         new_per_day: file.new_per_day,
+        minutes_per_day: file.minutes_per_day,
+        retention: file.retention,
+        learner_retention: learner,
+        targets: loaded
+            .topics
+            .keys()
+            .map(|id| (id.clone(), file.target_for(id, learner)))
+            .collect(),
         topics: file.topics.clone(),
         milestones: file
             .milestones
             .iter()
-            .map(|milestone| MilestoneView {
-                holds: file.milestone_topics(milestone, loaded),
-                milestone: milestone.clone(),
+            .map(|milestone| {
+                let holds = file.milestone_topics(milestone, loaded);
+                let at = end_of(&milestone.by).unwrap_or(0);
+                let recall_on_date = holds
+                    .iter()
+                    .cloned()
+                    .zip(session.recall_at(&holds, at))
+                    .filter_map(|(id, recall)| recall.map(|recall| (id, recall)))
+                    .collect();
+                MilestoneView {
+                    holds,
+                    recall_on_date,
+                    milestone: milestone.clone(),
+                }
             })
             .collect(),
         ranked: file.ranked(loaded),
@@ -1206,5 +1321,37 @@ pub fn topic_history(course: String, topic: String, open: State<Open>) -> Result
             .session
             .topic_history(&topic, now_secs())
             .map_err(|error| error.to_string())
+    })
+}
+
+/// A course's own settings, as the page sets them. A field left null takes
+/// the learner's default.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CourseSettings {
+    pub priority: Option<u8>,
+    pub new_per_day: Option<u32>,
+    pub minutes_per_day: Option<u32>,
+    pub retention: Option<f32>,
+}
+
+#[tauri::command]
+pub fn set_course_settings(
+    course: String,
+    settings: CourseSettings,
+    app: AppHandle,
+    open: State<Open>,
+) -> Result<CourseStudyView, String> {
+    with_library(&open, |library| {
+        change_study(&app, library, &course, |file, _| {
+            file.priority = settings.priority.filter(|priority| *priority != DEFAULT_PRIORITY);
+            file.new_per_day = settings.new_per_day;
+            file.minutes_per_day = settings.minutes_per_day.filter(|minutes| *minutes > 0);
+            file.retention = settings.retention;
+            // Checked as the file is, so the page cannot write one Para would refuse to read.
+            CourseStudy::parse(&file.to_toml()).map_err(|error| error.message)?;
+            Ok(())
+        })
     })
 }

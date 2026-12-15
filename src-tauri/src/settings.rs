@@ -40,6 +40,68 @@ fn read_retention(path: &Path) -> Result<f32, String> {
     }
 }
 
+fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?
+        .join("config.toml"))
+}
+
+/// Set the person's retention target in `config.toml`, the only key it holds.
+pub fn write_retention(app: &AppHandle, value: f32) -> Result<(), String> {
+    if !(0.5..=0.99).contains(&value) {
+        return Err("a retention target is from 0.5 through 0.99".into());
+    }
+    let path = config_path(app)?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    // Two places, as the file is written by hand too.
+    fs::write(&path, format!("retention = {:.2}\n", value)).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// What the Settings page shows of the app's own.
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AppSettings {
+    pub retention: f32,
+    /// Why the settings file could not be read, when it could not.
+    pub problem: Option<String>,
+    pub config_file: String,
+    pub log_dir: String,
+    pub study_dir: String,
+}
+
+#[tauri::command]
+pub fn app_settings(app: AppHandle) -> Result<AppSettings, String> {
+    let (retention, problem) = match retention(&app) {
+        Ok(value) => (value, None),
+        Err(problem) => (DEFAULT_RETENTION, Some(problem)),
+    };
+    let log = crate::commands::log_home(&app)?
+        .log_dir()
+        .map_err(|error| error.to_string())?;
+    let study = log
+        .parent()
+        .map_or_else(|| log.clone(), Path::to_path_buf)
+        .join("study");
+    Ok(AppSettings {
+        retention,
+        problem,
+        config_file: config_path(&app)?.display().to_string(),
+        log_dir: log.display().to_string(),
+        study_dir: study.display().to_string(),
+    })
+}
+
+/// Set the retention target. The courses are opened again to use it.
+#[tauri::command]
+pub fn set_retention(value: f32, app: AppHandle) -> Result<(), String> {
+    write_retention(&app, value)
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct State {

@@ -16,14 +16,16 @@ mod study_file;
 
 pub use plan::{Plan, matches};
 pub use scheduler::{
-    Answer, Effort, Grade, Graph, Kind, Memory, Mode, Next, PASSES, Progress, Queued, Replay, Rules, Task, TopicSpec,
-    TopicView, Why, graded, next_question, progress,
+    Answer, Deadline, Effort, Grade, Graph, Kind, Memory, Mode, Next, PASSES, Progress, Queued, Replay, Rules, Task,
+    TopicSpec, TopicView, Why, graded, next_question, progress, recall_on,
 };
 pub use session::{
     CheckView, CourseSnapshot, CurvePoint, DayStats, HistoryAnswer, Outcome, QueueItem, Reply, Session, Stats, Status,
     Step, TopicCard, TopicHistory, TopicStats,
 };
-pub use study_file::{DEFAULT_PRIORITY, Milestone, StudyFile, Target, TopicChoice, TopicState};
+pub use study_file::{
+    DEFAULT_PRIORITY, Milestone, READY_RECALL, RETENTION_BY_PRIORITY, StudyFile, Target, TopicChoice, TopicState,
+};
 
 use parameter_course::Error;
 

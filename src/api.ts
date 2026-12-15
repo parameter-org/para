@@ -3,7 +3,9 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AppSettings,
   CourseEntry,
+  CourseSettings,
   CourseStats,
   CourseStep,
   CourseStudyView,
@@ -131,6 +133,21 @@ export function setMilestones(course: string, milestones: Milestone[]): Promise<
 /** One topic's answers and recall over time. */
 export function topicHistory(course: string, topic: string): Promise<TopicHistory> {
   return invoke<TopicHistory>("topic_history", { course, topic });
+}
+
+/** A course's own priority, new topics and minutes a day, and retention. */
+export function setCourseSettings(course: string, settings: CourseSettings): Promise<CourseStudyView> {
+  return invoke<CourseStudyView>("set_course_settings", { course, settings });
+}
+
+/** The app's own settings, and where it keeps things. */
+export function appSettings(): Promise<AppSettings> {
+  return invoke<AppSettings>("app_settings");
+}
+
+/** Set the learner's retention target. Open the library again to use it. */
+export function setRetention(value: number): Promise<void> {
+  return invoke<void>("set_retention", { value });
 }
 
 export function smokeEnabled(): Promise<boolean> {

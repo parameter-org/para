@@ -60,6 +60,8 @@ export type Standing = "done" | "on-track" | "at-risk" | "off-track" | "unknown"
 export interface MilestoneProgress {
   total: number;
   learned: number;
+  /** For a Ready target: how many would be recalled well enough on the day, as memory stands. */
+  ready: number | null;
   projection: Projection;
   standing: Standing;
   /** Days left until the milestone's date, from the start of today. */
@@ -91,8 +93,16 @@ export function milestoneProgress(
   const by = endOfDay(milestone.by);
   const daysLeft = Math.max(0, Math.ceil((by - now) / DAY));
   const projection = project(topics, remaining, now, fallbackPerDay);
+  // Ready asks more than learned: each held well enough on the day. Reviews in the two
+  // weeks before are timed to it, so once all are learned it is on track until the day.
+  const want = milestone.recall ?? 0.95;
+  const ready =
+    milestone.target === "ready"
+      ? mine.filter((topic) => (milestone.recallOnDate[topic.id] ?? 0) >= want).length
+      : null;
   let standing: Standing;
-  if (remaining === 0) standing = "done";
+  if (remaining === 0 && (ready == null || ready === mine.length)) standing = "done";
+  else if (remaining === 0) standing = daysLeft > 0 ? "on-track" : "off-track";
   else if (projection.at == null) standing = "unknown";
   else if (projection.at <= by - 3 * DAY) standing = "on-track";
   else if (projection.at <= by + 3 * DAY) standing = "at-risk";
@@ -100,6 +110,7 @@ export function milestoneProgress(
   return {
     total: mine.length,
     learned,
+    ready,
     projection,
     standing,
     daysLeft,

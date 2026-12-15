@@ -45,6 +45,7 @@ describe("milestoneProgress", () => {
     title: "Midterm",
     topics: ["*"],
     holds: ["a", "b", "c", "d"],
+    recallOnDate: {},
     by,
     target: "learned",
   });
@@ -77,5 +78,24 @@ describe("withNeeds", async () => {
     const byId = new Map([topic("a", null), topic("b", null, ["a"]), topic("c", null)].map((one) => [one.id, one]));
     expect(withNeeds(["b", "c", "a"], byId)).toEqual(["a", "b", "c"]);
     expect(withNeeds(["c", "a", "b"], byId)).toEqual(["c", "a", "b"]);
+  });
+});
+
+describe("a Ready milestone", () => {
+  it("is done only once every topic would be recalled well enough on the day", () => {
+    const learnedAll = [topic("a", 2), topic("b", 3)];
+    const ready = (recallOnDate: Record<string, number>): MilestoneView => ({
+      title: "Exam",
+      topics: ["*"],
+      holds: ["a", "b"],
+      recallOnDate,
+      by: "2027-02-01",
+      target: "ready",
+      recall: 0.95,
+    });
+    expect(milestoneProgress(ready({ a: 0.97, b: 0.96 }), learnedAll, NOW, null).standing).toBe("done");
+    const short = milestoneProgress(ready({ a: 0.97, b: 0.8 }), learnedAll, NOW, null);
+    expect(short.standing).toBe("on-track");
+    expect(short.ready).toBe(1);
   });
 });

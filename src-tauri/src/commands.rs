@@ -27,6 +27,8 @@ pub struct OpenCourse {
     /// Built modules by course path: each lesson, prompt, snippet, and
     /// component, compiled and linked. Filled when the course is built.
     pub modules: BTreeMap<String, String>,
+    /// The course's priority among the learner's, 1 to 4, from its study file.
+    pub priority: u8,
 }
 
 /// A course of the library that could not be studied, and why.
@@ -259,6 +261,7 @@ fn load(app: &AppHandle, root: &Path) -> Result<Result<(OpenCourse, Vec<wire::Di
             id,
             session,
             modules: BTreeMap::new(),
+            priority: para_study::DEFAULT_PRIORITY,
         },
         wire::diagnostics(diagnostics),
     )))

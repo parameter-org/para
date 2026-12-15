@@ -5,7 +5,19 @@ import type { TopicChoice } from "./TopicChoice";
 /**
  * A course's study file, as the course page shows it.
  */
-export type CourseStudyView = { priority: number | null, newPerDay: number | null, topics: { [key in string]: TopicChoice }, milestones: Array<MilestoneView>, 
+export type CourseStudyView = { priority: number | null, newPerDay: number | null, minutesPerDay: number | null, 
+/**
+ * The course's own retention target, when it has one.
+ */
+retention: number | null, 
+/**
+ * The learner's retention target, which the course's replaces.
+ */
+learnerRetention: number, 
+/**
+ * Each topic's target: the course's, raised by its priority.
+ */
+targets: { [key in string]: number }, topics: { [key in string]: TopicChoice }, milestones: Array<MilestoneView>, 
 /**
  * Every topic, in the learner's order: by priority, by hand, then the author's.
  */

@@ -12,4 +12,8 @@ topics: Array<string>,
 /**
  * `YYYY-MM-DD`.
  */
-by: string, target: Target, };
+by: string, target: Target, 
+/**
+ * For a Ready target: the recall each topic must have on the date.
+ */
+recall?: number | null, };

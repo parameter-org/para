@@ -10,6 +10,7 @@ import { Session } from "./Session";
 import type { CourseEntry, CourseView, QueueView } from "./types";
 import { Course } from "./views/Course";
 import { type Command, Palette } from "./views/Palette";
+import { Settings } from "./views/Settings";
 import { Sidebar } from "./views/Sidebar";
 
 export function Shell({
@@ -27,6 +28,7 @@ export function Shell({
 }) {
   const [studying, setStudying] = useState(false);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [queue, setQueue] = useState<QueueView | null>(null);
   const [planned, setPlanned] = useState(0);
@@ -84,8 +86,15 @@ export function Shell({
         if (one) {
           event.preventDefault();
           setChosen(one.id || one.root);
+          setSettings(false);
           setStudying(false);
         }
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+        event.preventDefault();
+        setSettings(true);
+        setStudying(false);
         return;
       }
       if (event.key === "Escape" && !event.defaultPrevented && !paletteOpen && studying) {
@@ -110,9 +119,20 @@ export function Shell({
         keys: index < 9 ? `⌘${index + 1}` : undefined,
         run: () => {
           setChosen(one.id || one.root);
+          setSettings(false);
           setStudying(false);
         },
       })),
+      {
+        id: "settings",
+        label: "Settings",
+        hint: "go",
+        keys: "⌘,",
+        run: () => {
+          setSettings(true);
+          setStudying(false);
+        },
+      },
       {
         id: "add",
         label: "Add a course folder…",
@@ -137,8 +157,13 @@ export function Shell({
     <div className={studying ? "window studying" : "window"}>
       {studying ? null : (
         <Sidebar
-          chosen={entry?.root ?? null}
-          onChoose={(id) => setChosen(id)}
+          chosen={settings ? null : (entry?.root ?? null)}
+          onChoose={(id) => {
+            setChosen(id);
+            setSettings(false);
+          }}
+          settings={settings}
+          onSettings={() => setSettings(true)}
           onPlay={() => void playAll()}
           courses={courses}
           entries={entries}
@@ -154,6 +179,8 @@ export function Shell({
         ) : null}
         {studying ? (
           <Session courses={courses} planned={planned} onLogged={onRefresh} onHome={() => setStudying(false)} />
+        ) : settings ? (
+          <Settings onLibraryChanged={onLibraryChanged} />
         ) : entry ? (
           <Course
             key={entry.root}

@@ -1118,8 +1118,23 @@ the queue {
 }
 
 /* Dark: the system's, with the night tones. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--night-paper);
+  --ink: var(--night-ink);
+  --muted: var(--night-muted);
+  --faint: var(--night-faint);
+  --line: var(--night-line);
+  --wash: var(--night-wash);
+  --key-face: var(--night-sheet);
+  --key-edge: var(--night-line);
+  --key-under: var(--night-faint);
+  --primary-hover: var(--night-soft);
+  --shadow: rgb(0 0 0 / 0.5);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: var(--night-paper);
     --ink: var(--night-ink);
@@ -1152,7 +1167,7 @@ the queue {
   --ui-faint: #a1a1a6;
   --ui-line: rgb(0 0 0 / 0.09);
   --ui-accent: #007aff;
-  --ui-accent-hover: #0068d9;
+  --ui-accent-hover: color-mix(in srgb, var(--ui-accent) 86%, black);
   --ui-pop: #ffffff;
   --ui-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 8px 28px rgb(0 0 0 / 0.14);
   --ui-today: #f5b700;
@@ -1161,8 +1176,25 @@ the queue {
   --line: #e3e3e0;
 }
 
+:root[data-theme="dark"] {
+  --ui-bg: #1e1e1e;
+  --ui-side: #262626;
+  --ui-hover: rgb(255 255 255 / 0.05);
+  --ui-on: rgb(255 255 255 / 0.1);
+  --ui-ink: #f5f5f7;
+  --ui-muted: #a1a1a6;
+  --ui-faint: #6e6e73;
+  --ui-line: rgb(255 255 255 / 0.1);
+  --ui-accent-hover: color-mix(in srgb, var(--ui-accent) 82%, white);
+  --ui-pop: #2c2c2e;
+  --ui-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 8px 28px rgb(0 0 0 / 0.5);
+  --bg: var(--ui-bg);
+  --wash: #2a2a2a;
+  --line: #3a3a3a;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --ui-bg: #1e1e1e;
     --ui-side: #262626;
     --ui-hover: rgb(255 255 255 / 0.05);
@@ -1171,8 +1203,7 @@ the queue {
     --ui-muted: #a1a1a6;
     --ui-faint: #6e6e73;
     --ui-line: rgb(255 255 255 / 0.1);
-    --ui-accent: #0a84ff;
-    --ui-accent-hover: #3d9bff;
+    --ui-accent-hover: color-mix(in srgb, var(--ui-accent) 82%, white);
     --ui-pop: #2c2c2e;
     --ui-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 8px 28px rgb(0 0 0 / 0.5);
     --bg: var(--ui-bg);
@@ -1826,8 +1857,18 @@ the queue {
   --bad: #d1453b;
 }
 
+:root[data-theme="dark"] {
+  --p1: #ff7066;
+  --p2: #ff9a14;
+  --p3: #5297ff;
+  --st-learning: #4fc3e3;
+  --good: #51cf66;
+  --warn: #ffa94d;
+  --bad: #ff6b6b;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --p1: #ff7066;
     --p2: #ff9a14;
     --p3: #5297ff;
@@ -2786,4 +2827,140 @@ kbd {
 .crumbs span + span::before {
   content: "›";
   margin: 0 6px;
+}
+
+/* The device's own: its accent colour where the system gives one, and less motion when asked. */
+@supports (color: AccentColor) {
+  :root {
+    --ui-accent: AccentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every transition */
+    transition-duration: 0ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every transition */
+    animation-duration: 0ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every transition */
+    scroll-behavior: auto !important;
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* Settings, and a course's own. */
+
+.settings h1 {
+  margin-bottom: 20px;
+}
+
+.setting-group {
+  margin: 0 0 28px;
+}
+
+.setting-group h2 {
+  margin: 0 0 8px;
+  font: 600 12px / 1.3 var(--ui);
+  color: var(--ui-muted);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 6px 0;
+  border-bottom: 0.5px solid var(--ui-line);
+}
+
+.setting-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--ui-ink);
+}
+
+.setting-hint {
+  font-size: 12px;
+  color: var(--ui-faint);
+}
+
+.setting-hint.mono {
+  font-family: var(--mono);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.setting-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ui-faint);
+}
+
+.setting-row select,
+.setting-row input.number {
+  font: 13px var(--ui);
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 0.5px solid var(--ui-line);
+  background: var(--ui-bg);
+  color: var(--ui-ink);
+}
+
+.setting-row input.number {
+  width: 64px;
+  text-align: right;
+}
+
+.course-settings {
+  margin: 0 0 16px;
+}
+
+.course-settings .setting-row:last-of-type {
+  border-bottom: none;
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px 24px;
+  margin: 0;
+}
+
+.keys div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.keys dt {
+  min-width: 84px;
+}
+
+.keys kbd {
+  margin: 0;
+}
+
+.keys dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ui-muted);
+}
+
+.chip.known {
+  background: color-mix(in srgb, var(--good) 16%, transparent);
+  color: var(--good);
+}
+
+.sidebar-foot .side-item + .side-item,
+.sidebar-foot .add + .side-item {
+  margin-top: 2px;
 }

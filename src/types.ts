@@ -1,8 +1,10 @@
 // What the app's process sends the page. Every type here is written from the Rust type
 // of the same name by `cargo test`, into `src/bindings`.
 
+export type { AppSettings } from "./bindings/AppSettings";
 export type { CheckView } from "./bindings/CheckView";
 export type { CourseEntry } from "./bindings/CourseEntry";
+export type { CourseSettings } from "./bindings/CourseSettings";
 export type { CourseSnapshot } from "./bindings/CourseSnapshot";
 export type { CourseStats } from "./bindings/CourseStats";
 export type { CourseStep } from "./bindings/CourseStep";

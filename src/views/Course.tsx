@@ -10,6 +10,7 @@ import {
   courseStudy,
   explain,
   libraryRemove,
+  setCourseSettings,
   setMilestones,
   setTopicChoice,
   setTopicOrder,
@@ -18,6 +19,7 @@ import {
 } from "../api";
 import type {
   CourseEntry,
+  CourseSettings,
   CourseStudyView,
   CourseView,
   Milestone,
@@ -44,8 +46,6 @@ const STANDING: Record<Standing, string> = {
   "off-track": "Off track",
   unknown: "No pace yet",
 };
-// The retention target the scheduler uses unless the learner set their own.
-const TARGET = 0.9;
 
 type Group = "next" | "learning" | "learned" | "later";
 const GROUP_NAME: Record<Group, string> = {
@@ -79,6 +79,7 @@ export function Course({
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState(false);
   const [goal, setGoal] = useState<{ index: number | null } | null>(null);
+  const [editing, setEditing] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [now] = useState(() => Date.now() / 1000);
 
@@ -114,7 +115,9 @@ export function Course({
     for (const topic of topics) out.set(groupOf(topic), [...(out.get(groupOf(topic)) ?? []), topic]);
     const next = out.get("next");
     if (next) {
-      next.sort((left, right) => (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
+      // What you know comes first: it is checked before anything new is taught.
+      const known = (topic: TopicCard) => (study?.topics[topic.id]?.state === "known" ? 0 : 1);
+      next.sort((left, right) => known(left) - known(right) || (order.get(left.id) ?? 0) - (order.get(right.id) ?? 0));
       const placed = withNeeds(
         next.map((topic) => topic.id),
         byId,
@@ -132,7 +135,10 @@ export function Course({
 
   const inScope = topics.filter((topic) => !isLater(topic.id));
   const learned = inScope.filter((topic) => topic.learnedAt != null);
-  const slipping = learned.filter((topic) => (topic.recall ?? 0) < TARGET).length;
+  // Each topic's retention target: the course's, raised by its priority.
+  const courseTarget = study?.retention ?? study?.learnerRetention ?? 0.9;
+  const targetOf = (topic: string) => study?.targets[topic] ?? courseTarget;
+  const slipping = learned.filter((topic) => (topic.recall ?? 0) < targetOf(topic.id)).length;
   const finish = project(topics, inScope.length - learned.length, now, study?.newPerDay ?? null);
   const milestones = study?.milestones ?? [];
 
@@ -145,6 +151,8 @@ export function Course({
   const setChoice = (topic: string, change: Partial<TopicChoice>) =>
     setTopicChoice(id, topic, { ...choice(topic), ...change }).then(changed, fail);
   const toggleLater = (topic: string) => setChoice(topic, { state: isLater(topic) ? null : "later" });
+  const isKnown = (topic: string) => choice(topic).state === "known";
+  const toggleKnown = (topic: string) => setChoice(topic, { state: isKnown(topic) ? null : "known" });
   const setPriority = (topic: string, priority: number) =>
     setChoice(topic, { priority: priority === 4 ? null : priority });
   const practise = (topic: string) =>
@@ -196,6 +204,7 @@ export function Course({
     const list: Command[] = [
       { id: "play", label: `Play ${entry.title}`, hint: "course", keys: "P", run: () => void playCourse() },
       { id: "goal", label: "New milestone", hint: "goal", keys: "G", run: () => setGoal({ index: null }) },
+      { id: "course settings", label: `${entry.title} settings`, hint: "course", run: () => setEditing(true) },
       ...VIEWS.map((one) => ({
         id: `view ${one}`,
         label: `Show ${VIEW_NAME[one]}`,
@@ -221,6 +230,13 @@ export function Course({
           hint: "topic",
           keys: "L",
           run: () => void toggleLater(current.id),
+        },
+        {
+          id: "known",
+          label: isKnown(current.id) ? `Teach ${name} after all` : `Already know ${name}`,
+          hint: "topic",
+          keys: "⇧K",
+          run: () => void toggleKnown(current.id),
         },
         { id: "up", label: "Move up", hint: name, keys: "⌥↑", run: () => nudge(current.id, -1) },
         { id: "down", label: "Move down", hint: name, keys: "⌥↓", run: () => nudge(current.id, 1) },
@@ -267,6 +283,7 @@ export function Course({
     else if (key === " " && selected) setDetail(!detail);
     else if (["1", "2", "3", "4"].includes(key) && selected) void setPriority(selected, Number(key));
     else if (key === "l" && selected) void toggleLater(selected);
+    else if (key === "K" && event.shiftKey && selected) void toggleKnown(selected);
     else if (key === "p") void playCourse();
     else if (key === "g") setGoal({ index: null });
     else if (key === "v") setView(VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]);
@@ -286,6 +303,7 @@ export function Course({
           <kbd>⌘K</kbd>
         </button>
         <CourseMenu
+          onSettings={() => setEditing(true)}
           onReveal={() => revealItemInDir(entry.root)}
           onRemove={() => libraryRemove(entry.id, entry.root).then(onLibraryChanged, fail)}
         />
@@ -326,6 +344,18 @@ export function Course({
           ) : null}
           {study?.problem ? <p className="error">{study.problem}</p> : null}
 
+          {editing && study ? (
+            <CourseSettingsForm
+              study={study}
+              onCancel={() => setEditing(false)}
+              onSave={(settings) =>
+                setCourseSettings(id, settings).then((next) => {
+                  changed(next);
+                  setEditing(false);
+                }, fail)
+              }
+            />
+          ) : null}
           <section className="milestones" aria-label="Milestones">
             {milestones.map((milestone, index) => (
               <MilestoneCard
@@ -394,6 +424,8 @@ export function Course({
                   topics={list}
                   selected={selected}
                   priorityOf={priorityOf}
+                  targetOf={targetOf}
+                  isKnown={isKnown}
                   milestones={milestones}
                   onSelect={(topic) => {
                     setSelected(topic);
@@ -409,6 +441,7 @@ export function Course({
               topics={topics}
               selected={selected}
               priorityOf={priorityOf}
+              targetOf={targetOf}
               isLater={isLater}
               onSelect={(topic) => {
                 setSelected(topic);
@@ -419,7 +452,7 @@ export function Course({
           {view === "timeline" ? (
             <TimelineChart
               topics={inScope}
-              target={TARGET}
+              target={courseTarget}
               now={now}
               finish={finish.done ? null : finish.at}
               milestones={milestones.map((milestone) => ({ title: milestone.title, at: endOfDay(milestone.by) }))}
@@ -449,6 +482,7 @@ export function Course({
             onSelect={setSelected}
             onPractise={() => void practise(current.id)}
             onLater={() => void toggleLater(current.id)}
+            onKnown={() => void toggleKnown(current.id)}
             onPriority={(priority) => void setPriority(current.id, priority)}
             onNote={(note) => void setChoice(current.id, { note })}
           />
@@ -476,7 +510,13 @@ export function withNeeds(order: string[], byId: Map<string, TopicCard>): string
 
 /** A milestone as the file keeps it, without what the page adds. */
 function plain(milestone: MilestoneView): Milestone {
-  return { title: milestone.title, topics: milestone.topics, by: milestone.by, target: milestone.target };
+  return {
+    title: milestone.title,
+    topics: milestone.topics,
+    by: milestone.by,
+    target: milestone.target,
+    recall: milestone.target === "ready" ? (milestone.recall ?? 0.95) : null,
+  };
 }
 
 function TopicGroup({
@@ -484,6 +524,8 @@ function TopicGroup({
   topics,
   selected,
   priorityOf,
+  targetOf,
+  isKnown,
   milestones,
   onSelect,
   onDrop,
@@ -492,6 +534,8 @@ function TopicGroup({
   topics: TopicCard[];
   selected: string | null;
   priorityOf: (topic: string) => number;
+  targetOf: (topic: string) => number;
+  isKnown: (topic: string) => boolean;
   milestones: MilestoneView[];
   onSelect: (topic: string) => void;
   /** Up next takes drops: the topic moved, and the one it now comes before. */
@@ -547,13 +591,16 @@ function TopicGroup({
                     aria-label={`Priority ${priority}`}
                   />
                   <span className="topic-title">{topic.title}</span>
+                  {isKnown(topic.id) && topic.learnedAt == null ? <span className="chip known">Checking</span> : null}
                   {mine.map((milestone) => (
                     <span key={milestone.title} className="chip">
                       {milestone.title}
                     </span>
                   ))}
                   <span className="topic-data">
-                    {topic.answers || topic.learnedAt ? <Sparkline values={topic.recent} target={TARGET} /> : null}
+                    {topic.answers || topic.learnedAt ? (
+                      <Sparkline values={topic.recent} target={targetOf(topic.id)} />
+                    ) : null}
                     <span className="topic-value">
                       {topic.recall != null && topic.learnedAt != null ? `${Math.round(topic.recall * 100)}%` : ""}
                     </span>
@@ -616,6 +663,7 @@ function Outline({
   topics,
   selected,
   priorityOf,
+  targetOf,
   isLater,
   onSelect,
 }: {
@@ -623,6 +671,7 @@ function Outline({
   topics: TopicCard[];
   selected: string | null;
   priorityOf: (topic: string) => number;
+  targetOf: (topic: string) => number;
   isLater: (topic: string) => boolean;
   onSelect: (topic: string) => void;
 }) {
@@ -676,7 +725,9 @@ function Outline({
               />
               <span className="topic-title">{topic.title}</span>
               <span className="topic-data">
-                {topic.answers || topic.learnedAt ? <Sparkline values={topic.recent} target={TARGET} /> : null}
+                {topic.answers || topic.learnedAt ? (
+                  <Sparkline values={topic.recent} target={targetOf(topic.id)} />
+                ) : null}
                 <span className="topic-value">
                   {topic.recall != null && topic.learnedAt != null ? `${Math.round(topic.recall * 100)}%` : ""}
                 </span>
@@ -718,7 +769,12 @@ function MilestoneCard({
       <span className="milestone-head">
         <span className="milestone-title">{milestone.title}</span>
         <span className="milestone-date">
-          {shortDate(endOfDay(milestone.by))} · {milestone.target === "covered" ? "covered" : "learned"}
+          {shortDate(endOfDay(milestone.by))} ·{" "}
+          {milestone.target === "ready"
+            ? `ready at ${Math.round((milestone.recall ?? 0.95) * 100)}%`
+            : milestone.target === "covered"
+              ? "covered"
+              : "learned"}
         </span>
         <span className="standing">{STANDING[progress.standing]}</span>
       </span>
@@ -727,7 +783,8 @@ function MilestoneCard({
       </span>
       <span className="milestone-foot">
         <span>
-          {progress.learned} of {progress.total}
+          {progress.learned} of {progress.total} learned
+          {progress.ready != null ? ` · ${progress.ready} ready on the day` : ""}
         </span>
         <span>
           {progress.standing === "done"
@@ -770,11 +827,20 @@ function MilestoneForm({
       `${inWeeks.getFullYear()}-${String(inWeeks.getMonth() + 1).padStart(2, "0")}-${String(inWeeks.getDate()).padStart(2, "0")}`,
   );
   const [target, setTarget] = useState<Target>(initial?.target ?? "learned");
+  const [recall, setRecall] = useState(initial?.recall ?? 0.95);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(initial?.holds ?? topics.map((topic) => topic.id)));
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
 
-  const draft: MilestoneView = { title: title || "Milestone", topics: [...picked], holds: [...picked], by, target };
+  const draft: MilestoneView = {
+    title: title || "Milestone",
+    topics: [...picked],
+    holds: [...picked],
+    by,
+    target,
+    recall,
+    recallOnDate: initial?.recallOnDate ?? {},
+  };
   const progress = by ? milestoneProgress(draft, topics, now, fallback) : null;
   const toggle = (topic: string) => {
     const next = new Set(picked);
@@ -802,6 +868,7 @@ function MilestoneForm({
           title: title.trim(),
           by,
           target,
+          recall: target === "ready" ? recall : null,
           topics: everything ? ["*"] : topics.filter((one) => picked.has(one.id)).map((one) => one.id),
         });
       }}
@@ -832,8 +899,21 @@ function MilestoneForm({
           <select value={target} onChange={(event) => setTarget(event.target.value as Target)}>
             <option value="learned">Learned</option>
             <option value="covered">Covered</option>
+            <option value="ready">Ready</option>
           </select>
         </label>
+        {target === "ready" ? (
+          <label>
+            at
+            <select value={recall} onChange={(event) => setRecall(Number(event.target.value))}>
+              {[0.9, 0.93, 0.95, 0.97, 0.99].map((value) => (
+                <option key={value} value={value}>
+                  {Math.round(value * 100)}%
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <button
           type="button"
           className="btn"
@@ -887,6 +967,7 @@ function TopicDetail({
   onSelect,
   onPractise,
   onLater,
+  onKnown,
   onPriority,
   onNote,
 }: {
@@ -899,6 +980,7 @@ function TopicDetail({
   onSelect: (topic: string) => void;
   onPractise: () => void;
   onLater: () => void;
+  onKnown: () => void;
   onPriority: (priority: number) => void;
   onNote: (note: string) => void;
 }) {
@@ -931,7 +1013,13 @@ function TopicDetail({
           ))}
         </p>
       ) : null}
-      <p className="detail-sub">{choice.state === "later" ? "Later" : STATE[topic.status]}</p>
+      <p className="detail-sub">
+        {choice.state === "later"
+          ? "Later"
+          : choice.state === "known" && topic.learnedAt == null
+            ? "Checking: its questions, without the lesson"
+            : STATE[topic.status]}
+      </p>
       <div className="detail-actions">
         <button type="button" className="btn primary" onClick={onPractise} disabled={topic.status === "locked"}>
           Practise <kbd>↵</kbd>
@@ -939,6 +1027,11 @@ function TopicDetail({
         <button type="button" className="btn" onClick={onLater}>
           {choice.state === "later" ? "Bring back" : "Later"} <kbd>L</kbd>
         </button>
+        {topic.learnedAt == null ? (
+          <button type="button" className="btn" onClick={onKnown}>
+            {choice.state === "known" ? "Teach it" : "I know it"} <kbd>⇧K</kbd>
+          </button>
+        ) : null}
       </div>
       <div className="priority-pick" role="radiogroup" aria-label="Priority">
         {[1, 2, 3, 4].map((one) => (
@@ -1030,7 +1123,15 @@ const STATE: Record<TopicCard["status"], string> = {
   retained: "Learned",
 };
 
-function CourseMenu({ onReveal, onRemove }: { onReveal: () => void; onRemove: () => void }) {
+function CourseMenu({
+  onSettings,
+  onReveal,
+  onRemove,
+}: {
+  onSettings: () => void;
+  onReveal: () => void;
+  onRemove: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1058,6 +1159,9 @@ function CourseMenu({ onReveal, onRemove }: { onReveal: () => void; onRemove: ()
       </button>
       {open ? (
         <div className="popover right" role="menu">
+          <button type="button" role="menuitem" onClick={pick(onSettings)}>
+            Course settings…
+          </button>
           <button type="button" role="menuitem" onClick={pick(onReveal)}>
             Show in folder
           </button>
@@ -1067,5 +1171,107 @@ function CourseMenu({ onReveal, onRemove }: { onReveal: () => void; onRemove: ()
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** A course's own settings: its priority among your courses, how much new a day, and how firmly it is kept. */
+function CourseSettingsForm({
+  study,
+  onSave,
+  onCancel,
+}: {
+  study: CourseStudyView;
+  onSave: (settings: CourseSettings) => void;
+  onCancel: () => void;
+}) {
+  const [priority, setPriority] = useState(study.priority ?? 4);
+  const [newPerDay, setNewPerDay] = useState(study.newPerDay == null ? "" : String(study.newPerDay));
+  const [minutes, setMinutes] = useState(study.minutesPerDay == null ? "" : String(study.minutesPerDay));
+  const [retention, setRetention] = useState<number | null>(study.retention);
+  const count = (text: string) => (text.trim() === "" ? null : Math.max(0, Math.round(Number(text))));
+  return (
+    <form
+      className="milestone-form course-settings"
+      role="dialog"
+      aria-label="Course settings"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave({ priority, newPerDay: count(newPerDay), minutesPerDay: count(minutes), retention });
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          onCancel();
+        }
+      }}
+    >
+      <div className="setting-row">
+        <span className="setting-name">
+          Priority
+          <span className="setting-hint">Higher comes up more often in Play</span>
+        </span>
+        <div className="priority-pick" role="radiogroup" aria-label="Course priority">
+          {[1, 2, 3, 4].map((one) => (
+            <button
+              key={one}
+              type="button"
+              role="radio"
+              aria-checked={priority === one}
+              className={priority === one ? "on" : ""}
+              onClick={() => setPriority(one)}
+            >
+              <span className={`flag p${one}`} /> {one}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="setting-row">
+        <span className="setting-name">New topics a day</span>
+        <input
+          className="number"
+          inputMode="numeric"
+          placeholder="Any"
+          value={newPerDay}
+          onChange={(event) => setNewPerDay(event.target.value.replace(/[^0-9]/g, ""))}
+        />
+      </label>
+      <label className="setting-row">
+        <span className="setting-name">
+          Minutes a day
+          <span className="setting-hint">After these, only reviews</span>
+        </span>
+        <input
+          className="number"
+          inputMode="numeric"
+          placeholder="Any"
+          value={minutes}
+          onChange={(event) => setMinutes(event.target.value.replace(/[^0-9]/g, ""))}
+        />
+      </label>
+      <label className="setting-row">
+        <span className="setting-name">Retention</span>
+        <select
+          value={retention == null ? "" : String(retention)}
+          onChange={(event) => setRetention(event.target.value === "" ? null : Number(event.target.value))}
+        >
+          <option value="">Yours, {Math.round(study.learnerRetention * 100)}%</option>
+          {[0.8, 0.85, 0.9, 0.93, 0.95, 0.97].map((value) => (
+            <option key={value} value={value}>
+              {Math.round(value * 100)}%
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="form-actions">
+        <span className="spacer" />
+        <button type="button" className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="btn primary">
+          Save
+        </button>
+      </div>
+    </form>
   );
 }

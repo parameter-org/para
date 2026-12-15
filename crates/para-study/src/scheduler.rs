@@ -233,9 +233,37 @@ pub struct Rules {
     /// The learner's order of topics, by priority and by hand: a new topic
     /// earlier in it is taught first. Topics not in it follow in the author's order.
     pub rank: BTreeMap<String, usize>,
+    /// A retention target of a topic's own, in place of the course's: a topic
+    /// that matters more is kept more firmly.
+    pub targets: BTreeMap<String, f32>,
+    /// Topics the learner says they already know: ready whatever they need,
+    /// first among new topics, and asked without their lesson.
+    pub known: BTreeSet<String>,
+    /// Dates some topics must be ready for. In the days before each, a
+    /// learned topic in it is due whenever its recall on the date would fall
+    /// short, so reviews are timed to the date.
+    pub deadlines: Vec<Deadline>,
     /// How many topics may be started in a day, and when the day began.
     pub new_per_day: Option<u32>,
     pub day_start: u64,
+}
+
+/// Some topics, the time they must be ready by, and how well.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Deadline {
+    pub topics: BTreeSet<String>,
+    pub at: u64,
+    /// The recall each must have at `at`.
+    pub recall: f32,
+    /// How long before `at` reviews are timed to it, in seconds.
+    pub lead: u64,
+}
+
+impl Rules {
+    /// The retention target for a topic: its own, or the course's.
+    pub fn target_for(&self, id: &str, course: f32) -> f32 {
+        self.targets.get(id).copied().unwrap_or(course)
+    }
 }
 
 /// One place in the queue: a topic, the question it would ask, and why.
@@ -566,6 +594,7 @@ impl Replay {
             |id: &str| rules.topics.as_ref().is_none_or(|topics| topics.contains(id)) && !rules.set_aside.contains(id);
         let ready = |id: &str| {
             states[id].learned
+                || rules.known.contains(id)
                 || graph.topics[id]
                     .requires
                     .iter()
@@ -653,7 +682,7 @@ impl Replay {
             }
             let state = &states[id];
             let why = if state.learned {
-                if !is_due(state, now, target) {
+                if !is_due(state, now, rules.target_for(id, target)) && !short_for_deadline(state, id, now, rules) {
                     continue;
                 }
                 Why::Due
@@ -666,7 +695,7 @@ impl Replay {
                 id: id.clone(),
                 why,
                 rank: rules.rank.get(id).copied().unwrap_or(usize::MAX),
-                preferred: rules.prefer.contains(id),
+                preferred: rules.prefer.contains(id) || rules.known.contains(id),
                 recall: state.memory.map_or(0.0, |memory| recall_at(memory, now)),
                 order: topic.order,
             });
@@ -769,6 +798,24 @@ fn recall_at(memory: Memory, now: u64) -> f32 {
     MODEL
         .current_retrievability(memory.state(), days_between(memory.last, now))
         .clamp(0.0, 1.0)
+}
+
+/// A learned topic whose recall on a deadline it is in, near now, would fall short.
+fn short_for_deadline(state: &TopicState, id: &str, now: u64, rules: &Rules) -> bool {
+    let Some(memory) = state.memory.filter(|_| state.learned) else {
+        return false;
+    };
+    rules.deadlines.iter().any(|deadline| {
+        deadline.topics.contains(id)
+            && now + deadline.lead >= deadline.at
+            && now <= deadline.at
+            && recall_at(memory, deadline.at) < deadline.recall
+    })
+}
+
+/// The chance of recalling a topic at `at`, from its memory now.
+pub fn recall_on(memory: Memory, at: u64) -> f32 {
+    recall_at(memory, at)
 }
 
 fn is_due(state: &TopicState, now: u64, target: f32) -> bool {
@@ -990,6 +1037,60 @@ mod tests {
         // The started topic `b` is out of play, so it does not hold the queue.
         let queue = replay.queue(&graph, 400 * DAY, 0.9, &rules).unwrap();
         assert_eq!(topics_of(&queue), vec![("a", Why::Due), ("c", Why::New)]);
+    }
+
+    #[test]
+    fn a_topic_with_a_higher_target_of_its_own_comes_due_sooner() {
+        let graph = Graph::new(vec![topic("a", &[], &["qa"]), topic("b", &[], &["qb"])]).unwrap();
+        let mut log = learn("qa", 0);
+        log.extend(learn("qb", 0));
+        let replay = Replay::new(&graph, &log).unwrap();
+        let firm = Rules {
+            targets: BTreeMap::from([("a".to_string(), 0.97)]),
+            ..Rules::default()
+        };
+        // A day on, a topic kept at 97% is due and one at the course's 90% is not.
+        let due: Vec<String> = replay
+            .queue(&graph, 2 * DAY, 0.9, &firm)
+            .unwrap()
+            .into_iter()
+            .map(|queued| queued.topic)
+            .collect();
+        assert_eq!(due, vec!["a"]);
+    }
+
+    #[test]
+    fn a_known_topic_is_ready_whatever_it_needs_and_comes_first() {
+        let graph = Graph::new(vec![topic("a", &[], &["qa"]), topic("b", &["a"], &["qb"])]).unwrap();
+        let replay = Replay::new(&graph, &[]).unwrap();
+        let rules = Rules {
+            known: BTreeSet::from(["b".to_string()]),
+            ..Rules::default()
+        };
+        let queue = replay.queue(&graph, DAY, 0.9, &rules).unwrap();
+        assert_eq!(queue[0].topic, "b");
+    }
+
+    #[test]
+    fn before_a_deadline_a_topic_is_reviewed_when_its_recall_on_the_day_would_fall_short() {
+        let graph = Graph::new(vec![topic("a", &[], &["qa"])]).unwrap();
+        let log = learn("qa", 0);
+        let replay = Replay::new(&graph, &log).unwrap();
+        let deadline = |at: u64| Rules {
+            deadlines: vec![Deadline {
+                topics: BTreeSet::from(["a".to_string()]),
+                at,
+                recall: 0.97,
+                lead: 14 * DAY,
+            }],
+            ..Rules::default()
+        };
+        let asked = |rules: &Rules| !replay.queue(&graph, DAY, 0.9, rules).unwrap().is_empty();
+        assert!(!asked(&Rules::default()));
+        // Five days out, recall then would be under 97%: review now.
+        assert!(asked(&deadline(6 * DAY)));
+        // A deadline months away is not yet in its lead-up.
+        assert!(!asked(&deadline(200 * DAY)));
     }
 
     #[test]

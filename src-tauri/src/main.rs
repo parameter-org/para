@@ -40,6 +40,9 @@ fn main() {
             study::set_topic_order,
             study::set_milestones,
             study::topic_history,
+            study::set_course_settings,
+            settings::app_settings,
+            settings::set_retention,
         ])
         .run(tauri::generate_context!())
         .expect("error while running parameter");

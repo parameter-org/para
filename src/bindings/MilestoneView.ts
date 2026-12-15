@@ -5,7 +5,12 @@ export type MilestoneView = {
 /**
  * The topics it holds, of those the course has.
  */
-holds: Array<string>, title: string, 
+holds: Array<string>, 
+/**
+ * The recall of each topic it holds on its date, from memory as it
+ * stands, for those answered: what a Ready target is measured by.
+ */
+recallOnDate: { [key in string]: number }, title: string, 
 /**
  * Topic name patterns, with `*` for any run of characters.
  */
@@ -13,4 +18,8 @@ topics: Array<string>,
 /**
  * `YYYY-MM-DD`.
  */
-by: string, target: Target, };
+by: string, target: Target, 
+/**
+ * For a Ready target: the recall each topic must have on the date.
+ */
+recall?: number | null, };

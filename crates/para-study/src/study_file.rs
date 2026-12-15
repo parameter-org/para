@@ -19,8 +19,13 @@
 //! title = "Midterm"
 //! topics = ["outcomes", "complement", "addition"]
 //! by = "2027-02-10"
-//! target = "learned"
+//! target = "ready"
+//! recall = 0.95
 //! ```
+//!
+//! A topic's priority also sets how firmly it is kept: priority 1 to 3 hold
+//! it to a higher retention target than the course's, by default 0.95, 0.93,
+//! and 0.91, or as `[retention-by-priority]` says.
 //!
 //! A key this version does not know is kept when the file is written, so
 //! players that know more can share the file.
@@ -38,6 +43,13 @@ use crate::plan::matches;
 /// The priority a topic has when the file gives none: the lowest.
 pub const DEFAULT_PRIORITY: u8 = 4;
 
+/// The retention target priorities 1, 2, and 3 hold a topic to, unless the
+/// file says otherwise. Never below the course's own.
+pub const RETENTION_BY_PRIORITY: [f32; 3] = [0.95, 0.93, 0.91];
+
+/// The recall a Ready milestone asks for when it names none.
+pub const READY_RECALL: f32 = 0.95;
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct StudyFile {
@@ -48,6 +60,16 @@ pub struct StudyFile {
     pub priority: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_per_day: Option<u32>,
+    /// Once this many minutes of the course are studied in a day, no new
+    /// topic of it is started that day. Reviews go on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minutes_per_day: Option<u32>,
+    /// The course's retention target, in place of the learner's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retention: Option<f32>,
+    /// The retention target of priorities 1 to 3, by priority, as `"1" = 0.97`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub retention_by_priority: BTreeMap<String, f32>,
     /// Up next, in the learner's order within each priority.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<String>,
@@ -80,6 +102,9 @@ pub struct TopicChoice {
 pub enum TopicState {
     /// Left out of what comes next, and its reviews stop, until brought back.
     Later,
+    /// The learner already knows it: it is asked first, without its lesson,
+    /// whatever it needs, and is learned once its questions are passed.
+    Known,
 }
 
 impl<'de> Deserialize<'de> for TopicChoice {
@@ -119,6 +144,9 @@ pub struct Milestone {
     pub by: String,
     #[serde(default)]
     pub target: Target,
+    /// For a Ready target: the recall each topic must have on the date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recall: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -130,6 +158,9 @@ pub enum Target {
     Learned,
     /// Every topic taught and passed once.
     Covered,
+    /// On the date, recall of every topic at least `recall`. Reviews in the
+    /// days before are timed to it.
+    Ready,
 }
 
 impl StudyFile {
@@ -149,6 +180,26 @@ impl StudyFile {
             _ => Ok(()),
         };
         priority(self.priority, "the course")?;
+        let retention = |value: f32, what: &str| {
+            if (0.5..=0.99).contains(&value) {
+                Ok(())
+            } else {
+                Err(err(format!(
+                    "{what}: a retention target is from 0.5 to 0.99, not {value}"
+                )))
+            }
+        };
+        if let Some(value) = self.retention {
+            retention(value, "retention")?;
+        }
+        for (key, value) in &self.retention_by_priority {
+            if !matches!(key.as_str(), "1" | "2" | "3") {
+                return Err(err(format!(
+                    "retention-by-priority: priority is 1, 2, or 3, not `{key}`"
+                )));
+            }
+            retention(*value, &format!("retention-by-priority {key}"))?;
+        }
         for (topic, choice) in &self.topics {
             priority(choice.priority, &format!("topic `{topic}`"))?;
         }
@@ -158,6 +209,9 @@ impl StudyFile {
                     "milestone `{}`: `by` is a date written YYYY-MM-DD, not `{}`",
                     milestone.title, milestone.by
                 )));
+            }
+            if let Some(value) = milestone.recall {
+                retention(value, &format!("milestone `{}`", milestone.title))?;
             }
         }
         Ok(())
@@ -175,6 +229,29 @@ impl StudyFile {
         self.topics
             .get(topic)
             .is_some_and(|choice| choice.state == Some(TopicState::Later))
+    }
+
+    pub fn is_known(&self, topic: &str) -> bool {
+        self.topics
+            .get(topic)
+            .is_some_and(|choice| choice.state == Some(TopicState::Known))
+    }
+
+    /// The retention target a topic is held to: the course's, raised for a
+    /// topic of priority 1 to 3. `learner` is the learner's own target, which
+    /// the course's `retention` replaces when it is set.
+    pub fn target_for(&self, topic: &str, learner: f32) -> f32 {
+        let course = self.retention.unwrap_or(learner);
+        let priority = self.priority_of(topic);
+        if priority >= DEFAULT_PRIORITY {
+            return course;
+        }
+        let raised = self
+            .retention_by_priority
+            .get(&priority.to_string())
+            .copied()
+            .unwrap_or(RETENTION_BY_PRIORITY[usize::from(priority - 1)]);
+        raised.max(course).min(0.99)
     }
 
     /// Every topic of `course` in the learner's order: by priority, then the
@@ -275,6 +352,20 @@ by = "2027-02-10"
     fn a_study_file_refuses_a_priority_out_of_range_and_a_date_it_cannot_read() {
         assert!(StudyFile::parse("[topics]\na = { priority = 5 }").is_err());
         assert!(StudyFile::parse("[[milestone]]\ntitle = \"x\"\ntopics = []\nby = \"soon\"").is_err());
+    }
+
+    #[test]
+    fn priority_raises_a_topics_target_and_never_below_the_course() {
+        let file = StudyFile::parse(FILE).unwrap();
+        // `a` is priority 1, `b` the default.
+        assert_eq!(file.target_for("a", 0.9), 0.95);
+        assert_eq!(file.target_for("b", 0.9), 0.9);
+        let firm = StudyFile::parse("retention = 0.97\n[topics]\na = { priority = 2 }\n").unwrap();
+        assert_eq!(firm.target_for("a", 0.9), 0.97);
+        let own = StudyFile::parse("[retention-by-priority]\n1 = 0.98\n[topics]\na = { priority = 1 }\n").unwrap();
+        assert_eq!(own.target_for("a", 0.9), 0.98);
+        assert!(StudyFile::parse("retention = 1.2").is_err());
+        assert!(StudyFile::parse("[retention-by-priority]\n4 = 0.9").is_err());
     }
 
     #[test]

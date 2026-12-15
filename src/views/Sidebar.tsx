@@ -5,7 +5,7 @@ import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 import { explain, libraryAdd, libraryAddExample, listExamples } from "../api";
 import type { CourseEntry, CourseView, Diagnostic, Example } from "../types";
-import { Pie, PlusIcon } from "./icons";
+import { GearIcon, Pie, PlusIcon } from "./icons";
 
 export function Sidebar({
   chosen,
@@ -15,9 +15,14 @@ export function Sidebar({
   entries,
   dueBy,
   onLibraryChanged,
+  settings,
+  onSettings,
 }: {
   /** The root of the course shown. */
   chosen: string | null;
+  /** Settings is shown. */
+  settings: boolean;
+  onSettings: () => void;
   onChoose: (id: string) => void;
   /** Play every course. */
   onPlay: () => void;
@@ -69,6 +74,18 @@ export function Sidebar({
 
       <div className="sidebar-foot">
         <AddCourse entries={entries} onAdded={onLibraryChanged} />
+        <button
+          type="button"
+          className={settings ? "side-item quiet on" : "side-item quiet"}
+          data-settings
+          title="⌘,"
+          onClick={onSettings}
+        >
+          <span className="side-icon">
+            <GearIcon />
+          </span>
+          <span className="side-label">Settings</span>
+        </button>
       </div>
     </nav>
   );

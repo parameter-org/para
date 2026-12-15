@@ -37,6 +37,15 @@ export function PlusIcon() {
   );
 }
 
+export function GearIcon() {
+  return (
+    <svg {...frame}>
+      <circle cx="8" cy="8" r="2.25" />
+      <path d="M8 1.75v1.5M8 12.75v1.5M14.25 8h-1.5M3.25 8h-1.5M12.42 3.58l-1.06 1.06M4.64 11.36l-1.06 1.06M12.42 12.42l-1.06-1.06M4.64 4.64 3.58 3.58" />
+    </svg>
+  );
+}
+
 export function CloseIcon() {
   return (
     <svg {...frame}>
