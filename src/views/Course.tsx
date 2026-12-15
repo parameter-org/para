@@ -599,7 +599,14 @@ export function Course({
               setPicked(new Set());
             }}
             onPriority={(priority) => void forPicked(() => ({ priority: priority === 4 ? null : priority }))}
-            onLater={() => void forPicked(() => ({ state: "later" }))}
+            onLater={() => {
+              void forPicked(() => ({ state: "later" }));
+              setPicked(new Set());
+            }}
+            onKnown={() => {
+              void forPicked(() => ({ state: "known" }));
+              setPicked(new Set());
+            }}
             onClear={() => setPicked(new Set())}
           />
         ) : null}
@@ -903,6 +910,21 @@ function TopicDetail({
     <aside className="detail" aria-label={topic.title}>
       <header className="detail-head">
         <h2>{topic.title}</h2>
+        <MoreMenu
+          label="More"
+          items={[
+            { label: choice.state === "later" ? "Bring back" : "Set aside for later", keys: "L", run: onLater },
+            ...(topic.learnedAt == null
+              ? [
+                  {
+                    label: choice.state === "known" ? "Teach it after all" : "I already know this",
+                    keys: "⇧K",
+                    run: onKnown,
+                  },
+                ]
+              : []),
+          ]}
+        />
         <button type="button" className="btn icon" onClick={onClose} aria-label="Close">
           ×
         </button>
@@ -925,14 +947,6 @@ function TopicDetail({
         <button type="button" className="btn primary" onClick={onPractise} disabled={topic.status === "locked"}>
           Practise <kbd>↵</kbd>
         </button>
-        <button type="button" className="btn" onClick={onLater}>
-          {choice.state === "later" ? "Bring back" : "Later"} <kbd>L</kbd>
-        </button>
-        {topic.learnedAt == null ? (
-          <button type="button" className="btn" onClick={onKnown}>
-            {choice.state === "known" ? "Teach it" : "I know it"} <kbd>⇧K</kbd>
-          </button>
-        ) : null}
       </div>
       <div className="detail-field">
         <span>Priority</span>
@@ -1205,9 +1219,11 @@ function PickedBar({
   onRemoveFrom,
   onPriority,
   onLater,
+  onKnown,
   onClear,
 }: {
   count: number;
+  onKnown: () => void;
   milestones: MilestoneView[];
   inMilestone: number | null;
   onAddTo: (index: number) => void;
@@ -1245,12 +1261,65 @@ function PickedBar({
         options={[{ value: 0, label: "Priority" }, ...PRIORITIES]}
         onChange={(priority) => priority && onPriority(priority)}
       />
-      <button type="button" className="btn" onClick={onLater}>
-        Later
-      </button>
+      <MoreMenu
+        label="More"
+        up
+        items={[
+          { label: "Set aside for later", run: onLater },
+          { label: "I already know these", run: onKnown },
+        ]}
+      />
       <button type="button" className="btn icon" aria-label="Clear" title="Clear (Esc)" onClick={onClear}>
         ×
       </button>
+    </div>
+  );
+}
+
+/** A quiet ⋯ menu, for what is done now and then. */
+function MoreMenu({
+  label,
+  items,
+  up = false,
+}: {
+  label: string;
+  items: { label: string; keys?: string; run: () => void }[];
+  /** Opens upward, from a bar at the foot of the window. */
+  up?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [open]);
+  return (
+    <div className="menu" ref={box}>
+      <button type="button" className="btn icon" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        ⋯
+      </button>
+      {open ? (
+        <div className={up ? "popover right up" : "popover right"} role="menu">
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                item.run();
+              }}
+            >
+              <span className="popover-label">{item.label}</span>
+              {item.keys ? <kbd>{item.keys}</kbd> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

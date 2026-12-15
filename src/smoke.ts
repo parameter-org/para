@@ -146,17 +146,25 @@ async function places(lines: string[]): Promise<void> {
   await until(() => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .prio-4`), "priority 4 again");
 
   // Known: the topic is to be checked, not taught, and says so; then back.
-  [...document.querySelectorAll<HTMLButtonElement>(".detail-actions button")]
-    .find((b) => b.textContent?.startsWith("I know it"))
-    ?.click();
+  const fromMore = async (name: string) => {
+    document.querySelector<HTMLButtonElement>(".detail-head .menu > button")?.click();
+    (
+      await until(
+        () =>
+          [...document.querySelectorAll<HTMLButtonElement>(".detail-head .popover button")].find((b) =>
+            b.textContent?.startsWith(name),
+          ),
+        `${name} in the detail's menu`,
+      )
+    ).click();
+  };
+  await fromMore("I already know this");
   await until(
     () => document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .chip.known`),
     "the topic marked known",
   );
   lines.push("known: a topic marked to be checked without its lesson");
-  [...document.querySelectorAll<HTMLButtonElement>(".detail-actions button")]
-    .find((b) => b.textContent?.startsWith("Teach it"))
-    ?.click();
+  await fromMore("Teach it after all");
   await until(
     () => !document.querySelector(`[data-topic="${CSS.escape(topicId)}"] .chip.known`),
     "the topic taught again",

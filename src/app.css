@@ -3895,3 +3895,28 @@ button,
 .topic-row:hover .prio-4 {
   opacity: 0.6;
 }
+
+.popover.up {
+  top: auto;
+  bottom: 34px;
+}
+
+.popover button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.popover-label {
+  flex: 1;
+}
+
+.popover button kbd {
+  margin: 0;
+}
+
+.popover button:hover kbd {
+  background: rgb(255 255 255 / 0.18);
+  border-color: transparent;
+  color: #fff;
+}
