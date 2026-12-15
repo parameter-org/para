@@ -20,22 +20,16 @@ export function StatsView() {
   }, [range]);
 
   if (failed) {
-    return (
-      <div className="view">
-        <p className="error center">{failed}</p>
-      </div>
-    );
+    return <p className="error">{failed}</p>;
   }
-  if (!all) return <div className="view" />;
+  if (!all) return null;
   const stats = together(all.filter((one) => course == null || one.id === course));
   if (!stats) {
     return (
-      <div className="view">
-        <div className="work wide">
-          <h1 className="prompt">Stats</h1>
-          <p className="quiet">No course is in the library yet.</p>
-        </div>
-      </div>
+      <>
+        <h1 className="sheet-title">Stats</h1>
+        <p className="sheet-sub">No course is in the library yet.</p>
+      </>
     );
   }
   const sum = (pick: (day: DayStats) => number) => stats.days.reduce((total, day) => total + pick(day), 0);
@@ -53,9 +47,9 @@ export function StatsView() {
     .slice(0, 8);
 
   return (
-    <div className="view">
-      <div className="work wide">
-        <h1 className="prompt">Stats</h1>
+    <div className="stats">
+      <div>
+        <h1 className="sheet-title">Stats</h1>
         <div className="toolbar">
           <CoursePicker courses={all} value={course} onChange={setCourse} />
           <div className="segmented" role="tablist" aria-label="Range">

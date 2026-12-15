@@ -147,8 +147,25 @@ fn all_plans(app: &AppHandle, library: &Library) -> Vec<Found> {
     plans
 }
 
-/// The plan with `id`: a file's, or practice of one topic of one course.
+/// The plan with `id`: a file's, practice of one topic of one course, or one
+/// course on its own.
 fn find_plan(app: &AppHandle, library: &Library, id: &str) -> Result<Found, String> {
+    if let Some(course_id) = id.strip_prefix("only/") {
+        let course = library
+            .courses
+            .iter()
+            .find(|course| course.id == course_id)
+            .ok_or_else(|| format!("there is no plan `{id}`"))?;
+        return Ok(Found {
+            id: id.to_string(),
+            path: None,
+            plan: Ok(Plan {
+                title: course.session.course().manifest.title.clone(),
+                ..Plan::default()
+            }),
+            course: Some(course_id.to_string()),
+        });
+    }
     if let Some(rest) = id.strip_prefix("topic/") {
         let (course_id, topic) = rest.split_once('/').ok_or_else(|| format!("there is no plan `{id}`"))?;
         let course = library
@@ -196,12 +213,12 @@ fn rules_for(found: &Found, course: &OpenCourse) -> Option<(Rules, Vec<String>)>
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PlanSummary {
-    /// `course/<course>/<file>`, `mine/<file>`, or `topic/<course>/<topic>`
-    /// for practice of one topic.
+    /// `course/<course>/<file>`, `mine/<file>`, `topic/<course>/<topic>` for
+    /// practice of one topic, or `only/<course>` for one course on its own.
     pub id: String,
     pub title: String,
     pub description: String,
-    /// Where it comes from: `course`, `mine`, or `topic`.
+    /// Where it comes from: `course`, `mine`, `topic`, or `only`.
     pub origin: String,
     /// The course it is for, by its title, when it is for one.
     pub course: Option<String>,

@@ -81,7 +81,7 @@ Para studies at the level of the person. The process holds every course of the l
 
 Before every step, answer, and queue, `src-tauri/src/study.rs` sets each course's rules: what the plan studied by asks of that course, read from its file, or nothing when the course is not in the plan; then the learner's priorities, suspended and skipped topics for it from `study.toml`; the topic asked next; and when the learner's day began, at 4 a.m. local time. Each course's scheduler lists its queue by its rules. The person's queue merges them: pinned topics, then started topics, then due reviews and practice, then new topics, and within each the courses take turns, in the library's order. Practice takes the question asked longest ago, from whichever course. The person's next question is the head of one course's queue, so that course's session checks the reply as it always has, and the course and topic answered last are passed over when another course can come first.
 
-`src/Shell.tsx` is the app around the courses: Home, `src/views/Home.tsx`, or the session, with the stats, `src/views/StatsView.tsx`, and the command palette, `src/views/Palette.tsx`, opening over either.
+`src/Shell.tsx` is the app around the courses: Home, `src/views/Home.tsx`, or the session. Over either open a course's outline and the whole queue, `src/views/Sheets.tsx`, the stats, `src/views/StatsView.tsx`, and the command palette, `src/views/Palette.tsx`. A topic's ⋯ menu is `TopicMenu` in `src/views/shared.tsx`.
 
 ## The session screen
 
@@ -108,7 +108,7 @@ The table leaves out compiling MDX, which the process does when it builds the co
 
 ## Checking the app
 
-`npm run check:app` starts the real app with no course open, chooses the example course, goes from the first lesson to the first question, answers it, and moves on. It also checks that a course's stylesheet reaches the page and that a link to a file does not move the window. Then it opens Parameter's player conformance course, renders each of its lessons, and fails if any of their checks of the player specification does not pass. Then it exits with what it saw and how long the first card took. It is the check that the chooser, the page, the course scheme, and the session work together. It keeps its progress in a temporary folder, and it is only in a development build. The script is `src/smoke.ts`.
+`npm run check:app` starts the real app with an empty library, adds an example course, goes from the first lesson to the first question, answers it, and moves on. It goes back to Home, opens the course's outline, practises a topic from its menu, opens the stats, and finds a command in the palette. It also checks that a course's stylesheet reaches the page and that a link to a file does not move the window. Then it opens Parameter's player conformance course, renders each of its lessons, and fails if any of their checks of the player specification does not pass. Then it exits with what it saw and how long the first card took. It is the check that the chooser, the page, the course scheme, and the session work together. It keeps its progress in a temporary folder, and it is only in a development build. The script is `src/smoke.ts`.
 
 ## Serving
 

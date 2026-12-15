@@ -469,7 +469,7 @@ impl Session {
             let view = &progress.topics[id];
             let locked = topic.requires.iter().any(|required| !progress.topics[required].learned);
             cards.push((
-                view.depth,
+                topic.order,
                 TopicCard {
                     id: id.clone(),
                     title: topic.title.clone(),
@@ -485,7 +485,8 @@ impl Session {
                 },
             ));
         }
-        cards.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.title.cmp(&right.1.title)));
+        // The author's order: the order of the topics' folders.
+        cards.sort_by_key(|(order, _)| *order);
         Ok(CourseSnapshot {
             title: self.course.manifest.title.clone(),
             topics: cards.into_iter().map(|(_, card)| card).collect(),

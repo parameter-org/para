@@ -98,41 +98,53 @@ async function places(lines: string[]): Promise<void> {
   if (!start || start.top < 0 || start.bottom > window.innerHeight || start.width === 0) {
     throw new Error(`Start is not on screen: ${JSON.stringify(start)} in a window ${window.innerHeight} tall`);
   }
-  const next = document.querySelectorAll(".home .rows.numbered .row");
-  const courses = document.querySelectorAll("details.course");
-  lines.push(`home: ${next.length} up next, ${courses.length} ${courses.length === 1 ? "course" : "courses"}`);
-  // A course opens to its topics, and practising one is a plan the session then says it studies by.
-  const course = courses[0] as HTMLDetailsElement;
-  course.open = true;
+  const tiles = document.querySelectorAll<HTMLButtonElement>(".home-courses .tile[data-course]");
+  lines.push(
+    `home: "${document.querySelector(".home-sentence")?.textContent}", ${tiles.length} ${tiles.length === 1 ? "course" : "courses"}`,
+  );
+  // A course's tile opens its outline; a topic's menu practises it, as a plan the session studies by.
+  tiles[0].click();
+  const rows = await until(() => {
+    const found = document.querySelectorAll(".sheet .outline-row");
+    return found.length ? found : null;
+  }, "the course's outline");
+  lines.push(`course sheet: ${rows.length} topics`);
+  const menu = await until(
+    () => document.querySelector<HTMLButtonElement>(".sheet .outline-row .menu-button"),
+    "a topic's menu",
+  );
+  menu.click();
   const practise = await until(
     () =>
-      [...course.querySelectorAll<HTMLButtonElement>(".topic-row button")].find((b) => b.textContent === "Practise"),
-    "a topic to practise",
+      [...document.querySelectorAll<HTMLButtonElement>(".menu-list button")].find(
+        (b) => b.textContent === "Practise this topic",
+      ),
+    "Practise in the menu",
   );
   practise.click();
-  const strip = await until(() => {
-    const label = document.querySelector(".study-strip .label");
-    return label?.textContent?.startsWith("Practise") ? label : null;
-  }, "a session by the practice plan");
-  lines.push(`practised one topic: ${strip.textContent}`);
+  await until(
+    () => document.querySelector(".session-bar") && current(".prompt, .paper"),
+    "a session by the practice plan",
+  );
   key({ key: "Escape" });
+  const select = await until(() => document.querySelector<HTMLSelectElement>(".home-plan select"), "the plan's choice");
+  await until(() => select.value.startsWith("topic/"), "the practice plan chosen");
+  lines.push(`practised one topic: ${select.selectedOptions[0]?.textContent}`);
   // Back to every course with the plan's choice.
-  const select = await until(() => document.querySelector<HTMLSelectElement>(".plan-pick select"), "the plan's choice");
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, "");
   select.dispatchEvent(new Event("change", { bubbles: true }));
   await until(
-    () => document.querySelector<HTMLSelectElement>(".plan-pick select")?.value === "",
+    () => document.querySelector<HTMLSelectElement>(".home-plan select")?.value === "",
     "every course chosen",
   );
-  lines.push(`plans to choose from: ${select.options.length - 1}`);
   // The stats open over Home, and Escape closes them.
-  document.querySelector<HTMLButtonElement>(".stats-strip")?.click();
-  const tiles = await until(() => {
+  document.querySelector<HTMLButtonElement>(".home-week")?.click();
+  const stat = await until(() => {
     const found = document.querySelectorAll(".sheet .tile");
     return found.length ? found : null;
   }, "the stats");
-  const answered = [...tiles].find((tile) => tile.querySelector(".tile-label")?.textContent?.startsWith("answers,"));
-  lines.push(`stats: ${tiles.length} tiles, ${answered?.querySelector(".tile-value")?.textContent} answers`);
+  const answered = [...stat].find((tile) => tile.querySelector(".tile-label")?.textContent?.startsWith("answers,"));
+  lines.push(`stats: ${stat.length} tiles, ${answered?.querySelector(".tile-value")?.textContent} answers`);
   key({ key: "Escape" });
   await until(() => !document.querySelector(".sheet"), "the stats closed");
   // The palette opens with its key, finds a command, and closes.
@@ -165,8 +177,9 @@ export async function smoke(): Promise<void> {
       () => document.querySelector<HTMLElement>("[data-start]") ?? current(".paper p, .prompt p"),
       "Home or the first card",
     );
-    if (first.matches("[data-start]") && !document.querySelector("details.course")) {
+    if (first.matches("[data-start]") && !document.querySelector(".home-courses .tile[data-course]")) {
       // Adding a course to the empty library reloads the page. The check starts again there.
+      document.querySelector<HTMLButtonElement>("[data-add]")?.click();
       const intervals = await until(
         () =>
           [...document.querySelectorAll<HTMLButtonElement>(".add-buttons button")].find((button) =>
@@ -179,7 +192,7 @@ export async function smoke(): Promise<void> {
       return;
     }
     if (first.matches("[data-start]")) {
-      lines.push(`home: ${document.querySelector(".start-counts")?.textContent}`);
+      lines.push(`home: ${document.querySelector(".home-sentence")?.textContent}`);
       first.click();
       await until(() => current(".paper p, .prompt p"), "the first card");
     }

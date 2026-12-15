@@ -30,6 +30,10 @@ function typing(target: EventTarget | null): boolean {
 export interface SessionProps {
   /** Every open course, for the schedule a card says its answer leads to. */
   courses: CourseView[];
+  /** How many topics the queue held when the session started: the length of the bar. */
+  planned: number;
+  /** Leave the session. */
+  onHome: () => void;
   /** Called after each logged answer, to re-read the course. */
   onLogged: () => Promise<void>;
 }
@@ -42,7 +46,7 @@ interface Send {
   response?: string;
 }
 
-export function Session({ courses, onLogged }: SessionProps) {
+export function Session({ courses, planned, onLogged, onHome }: SessionProps) {
   const [cards, setCards] = useState<Card[]>([]);
   const [at, setAt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -50,6 +54,8 @@ export function Session({ courses, onLogged }: SessionProps) {
 
   // What the handlers below read. They are attached once and must see the latest state.
   const live = useRef({ cards, at, busy });
+  const home = useRef(onHome);
+  home.current = onHome;
   live.current = { cards, at, busy };
   // Fetched while the verdict is up, so moving on does not wait on the round trip.
   const upcoming = useRef<Promise<CourseStep | null> | null>(null);
@@ -92,14 +98,21 @@ export function Session({ courses, onLogged }: SessionProps) {
   const currentPhase = cards[at]?.kind === "ask" ? (cards[at] as AskCard).phase : null;
   useEffect(() => {
     if (!currentId) return;
+    // Scroll the column, and only the column: scrolling the card into view would move
+    // the whole page with it, and the bar above it out of the window.
     const el = elements.current.get(currentId);
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const column = el?.parentElement;
+    if (el && column) column.scrollTo({ top: el.offsetTop - column.offsetTop, behavior: "smooth" });
   }, [currentId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new phase can bring a new field to put the caret in
   useEffect(() => {
     if (!currentId) return;
-    const field = elements.current.get(currentId)?.querySelector<HTMLElement>(".field:not(:disabled)");
-    field?.focus({ preventScroll: true });
+    const card = elements.current.get(currentId);
+    const field = card?.querySelector<HTMLElement>(".field:not(:disabled)");
+    // A field takes the caret; otherwise the column takes the keyboard, so the arrows and
+    // Space scroll the card as they would any page.
+    if (field) field.focus({ preventScroll: true });
+    else if (!card?.contains(document.activeElement)) card?.parentElement?.focus({ preventScroll: true });
   }, [currentId, currentPhase]);
 
   const forward = useCallback(async () => {
@@ -206,6 +219,11 @@ export function Session({ courses, onLogged }: SessionProps) {
       // A focused button answers to Enter and Space by itself.
       if (event.target instanceof HTMLButtonElement && (event.key === "Enter" || event.key === " ")) return;
 
+      if (event.key === "Enter" && card.kind === "empty") {
+        event.preventDefault();
+        home.current();
+        return;
+      }
       if (event.key === "Enter" && (card.kind === "lesson" || (card.kind === "ask" && card.phase === "result"))) {
         event.preventDefault();
         void forward();
@@ -234,49 +252,78 @@ export function Session({ courses, onLogged }: SessionProps) {
     };
   }, []);
 
+  // What this session has done: answers logged, and how many passed.
+  const answered = cards.filter((card) => card.kind === "ask" && card.phase === "result" && card.outcome?.logged);
+  const right = answered.filter((card) => card.kind === "ask" && card.outcome?.passed).length;
+  const done = cards[at]?.kind === "empty";
+  const fraction = done ? 1 : planned > 0 ? Math.min(0.95, answered.length / planned) : 0;
+  const summary = { answered: answered.length, right };
+
   return (
-    <main className="study" aria-label="Study">
-      {cards.map((card, index) => (
-        <section
-          key={card.id}
-          className="card"
-          ref={(el) => {
-            if (el) elements.current.set(card.id, el);
-            else elements.current.delete(card.id);
-          }}
-          // A card that is not the current one can be read and not answered.
-          inert={index !== at}
+    <>
+      <div className="session-bar">
+        <button type="button" className="link" data-home onClick={onHome} title="Back to Home (Escape)">
+          ← Home
+        </button>
+        <span
+          className="session-progress"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(fraction * 100)}
         >
-          <div className="work">
-            <CardView
-              card={card}
-              courses={courses}
-              busy={busy}
-              keys={keysFor(card.id)}
-              onForward={forward}
-              onSend={send}
-              onPatch={patch}
-            />
-            {index === at && error ? (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            ) : null}
-          </div>
-        </section>
-      ))}
-      {!cards.length && error ? (
-        <p className="error center" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </main>
+          <span style={{ width: `${fraction * 100}%` }} />
+        </span>
+        <span className="session-count">{answered.length ? `${answered.length} answered` : ""}</span>
+      </div>
+      <main className="study" aria-label="Study" tabIndex={-1}>
+        {cards.map((card, index) => (
+          <section
+            key={card.id}
+            className="card"
+            ref={(el) => {
+              if (el) elements.current.set(card.id, el);
+              else elements.current.delete(card.id);
+            }}
+            // A card that is not the current one can be read and not answered.
+            inert={index !== at}
+          >
+            <div className="work">
+              <CardView
+                card={card}
+                courses={courses}
+                summary={summary}
+                onHome={onHome}
+                busy={busy}
+                keys={keysFor(card.id)}
+                onForward={forward}
+                onSend={send}
+                onPatch={patch}
+              />
+              {index === at && error ? (
+                <p className="error" role="alert">
+                  {error}
+                </p>
+              ) : null}
+            </div>
+          </section>
+        ))}
+        {!cards.length && error ? (
+          <p className="error center" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </main>
+    </>
   );
 }
 
 interface CardProps {
   card: Card;
   courses: CourseView[];
+  /** This session's answers so far, for the card at its end. */
+  summary: { answered: number; right: number };
+  onHome: () => void;
   busy: boolean;
   keys: Keys;
   onForward: () => void;
@@ -290,18 +337,40 @@ function CardView(props: CardProps) {
     const topics = courses.flatMap((course) => course.topics);
     const learned = topics.filter((topic) => topic.dueInDays != null).length;
     const waits = topics.map((topic) => topic.dueInDays).filter((wait): wait is number => wait != null && wait > 0);
+    const { answered, right } = props.summary;
     return (
-      <>
-        <p className="eyebrow">
-          <span className="status">All caught up</span>
-        </p>
-        <h1 className="prompt">Nothing is due.</h1>
-        {topics.length ? (
-          <p className="quiet">
-            {learned} of {topics.length} learned.{waits.length ? ` Next review ${dueIn(Math.min(...waits))}.` : ""}
-          </p>
+      <div className="done">
+        <h1 className="done-title">{answered ? "Done for now" : "Nothing to ask right now"}</h1>
+        {answered ? (
+          <dl className="done-numbers">
+            <div>
+              <dt>Answered</dt>
+              <dd>{answered}</dd>
+            </div>
+            <div>
+              <dt>Right</dt>
+              <dd>{Math.round((right / answered) * 100)}%</dd>
+            </div>
+            <div>
+              <dt>Learned</dt>
+              <dd>
+                {learned}
+                <small> of {topics.length}</small>
+              </dd>
+            </div>
+          </dl>
         ) : null}
-      </>
+        <p className="quiet">
+          {waits.length
+            ? `The next review is ${dueIn(Math.min(...waits))}.`
+            : "Every topic is waiting on what it requires."}
+        </p>
+        <div className="actions">
+          <button type="button" className="primary" onClick={props.onHome}>
+            Back to Home <Key>↵</Key>
+          </button>
+        </div>
+      </div>
     );
   }
   if (card.kind === "lesson") {

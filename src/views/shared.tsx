@@ -1,6 +1,7 @@
 // What the views beside the session share: words for numbers, why a topic is queued, and
 // the actions a topic offers wherever it appears.
 
+import { useEffect, useRef, useState } from "react";
 import { type TopicAction, topicAction } from "../api";
 import type { CourseStats, CourseTopic, DayStats, Stats, Why } from "../types";
 
@@ -101,13 +102,14 @@ export function Meter({ value, label }: { value: number | null; label: string })
   );
 }
 
-/** The actions a topic offers, wherever it is listed. */
-export function TopicActions({
+/** The actions a topic offers, wherever it is listed, behind one small button. */
+export function TopicMenu({
   course,
   topic,
   preferred,
   pinned,
   aside,
+  onPractise,
   onDone,
 }: {
   course: string;
@@ -116,50 +118,71 @@ export function TopicActions({
   pinned: boolean;
   /** `suspended`, `skipped`, or null when it is in play. */
   aside: string | null;
+  /** Practise only this topic, when it can be. */
+  onPractise?: () => void;
   onDone: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      if (event instanceof MouseEvent && box.current?.contains(event.target as Node)) return;
+      if (event instanceof KeyboardEvent) event.preventDefault();
+      setOpen(false);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", close, true);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", close, true);
+    };
+  }, [open]);
   const act = (action: TopicAction) => () => {
+    setOpen(false);
     topicAction(course, topic, action).then(onDone, onDone);
   };
-  if (aside) {
-    return (
-      <span className="row-actions">
-        <button type="button" className="chip" onClick={act(aside === "suspended" ? "unsuspend" : "unskip")}>
-          Bring back
-        </button>
-      </span>
-    );
-  }
+  const items: [string, () => void][] = aside
+    ? [["Bring back", act(aside === "suspended" ? "unsuspend" : "unskip")]]
+    : [
+        ...(onPractise
+          ? ([
+              [
+                "Practise this topic",
+                () => {
+                  setOpen(false);
+                  onPractise();
+                },
+              ],
+            ] as [string, () => void][])
+          : []),
+        [pinned ? "Don't ask next" : "Ask next", act(pinned ? "unpin" : "pin")],
+        [preferred ? "Remove priority" : "Give priority", act(preferred ? "unprefer" : "prefer")],
+        ["Skip until tomorrow", act("skip")],
+        ["Suspend", act("suspend")],
+      ];
   return (
-    <span className="row-actions">
+    <span className="menu" ref={box}>
       <button
         type="button"
-        className={pinned ? "chip on" : "chip"}
-        title="Ask this topic next"
-        onClick={act(pinned ? "unpin" : "pin")}
+        className="menu-button"
+        aria-label="Topic actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
       >
-        {pinned ? "Next ✓" : "Next"}
+        ⋯
       </button>
-      <button
-        type="button"
-        className={preferred ? "chip on" : "chip"}
-        title="Ask this topic before others"
-        aria-pressed={preferred}
-        onClick={act(preferred ? "unprefer" : "prefer")}
-      >
-        {preferred ? "★ Priority" : "☆ Priority"}
-      </button>
-      <button type="button" className="chip" title="Leave this topic out until tomorrow" onClick={act("skip")}>
-        Skip today
-      </button>
-      <button
-        type="button"
-        className="chip"
-        title="Leave this topic out until you bring it back"
-        onClick={act("suspend")}
-      >
-        Suspend
-      </button>
+      {open ? (
+        <span className="menu-list" role="menu">
+          {items.map(([label, run]) => (
+            <button key={label} type="button" role="menuitem" onClick={run}>
+              {label}
+            </button>
+          ))}
+        </span>
+      ) : null}
     </span>
   );
 }

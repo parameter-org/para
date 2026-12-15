@@ -6,12 +6,12 @@ import type { Mode } from "./Mode";
  */
 export type PlanSummary = { 
 /**
- * `course/<course>/<file>`, `mine/<file>`, or `topic/<course>/<topic>`
- * for practice of one topic.
+ * `course/<course>/<file>`, `mine/<file>`, `topic/<course>/<topic>` for
+ * practice of one topic, or `only/<course>` for one course on its own.
  */
 id: string, title: string, description: string, 
 /**
- * Where it comes from: `course`, `mine`, or `topic`.
+ * Where it comes from: `course`, `mine`, `topic`, or `only`.
  */
 origin: string, 
 /**

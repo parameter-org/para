@@ -1,19 +1,20 @@
-// The app around the person's courses: Home between sessions, the session itself full
-// screen, and two things that open over either: the stats, and the command palette, which
-// Cmd or Ctrl with K opens from anywhere. Escape leaves a session for Home.
+// The app around the person's courses: Home between sessions, and the session itself full
+// screen. Over either open a course's outline, the whole queue, the stats, or the command
+// palette, which Cmd or Ctrl with K opens from anywhere. Escape closes what is open, and
+// leaves a session for Home.
 
 import { open as chooseFolder } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { explain, libraryAdd, planList, plansFolder, queueView, studyBy, studyStats } from "./api";
 import { Session } from "./Session";
-import { modifierLabel } from "./text";
 import type { CourseEntry, CourseStats, CourseView, PlanSummary, QueueView } from "./types";
 import { Home } from "./views/Home";
 import { type Command, Palette } from "./views/Palette";
+import { CourseSheet, QueueSheet, Sheet } from "./views/Sheets";
 import { StatsView } from "./views/StatsView";
 
-type Mode = "home" | "session";
+type Over = { kind: "stats" } | { kind: "queue" } | { kind: "course"; id: string } | null;
 
 export function Shell({
   courses,
@@ -28,14 +29,14 @@ export function Shell({
   /** A course joined or left the library. */
   onLibraryChanged: () => void;
 }) {
-  const [mode, setMode] = useState<Mode>("home");
-  const [statsOpen, setStatsOpen] = useState(false);
+  const [studying, setStudying] = useState(false);
+  const [over, setOver] = useState<Over>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [queue, setQueue] = useState<QueueView | null>(null);
   const [plans, setPlans] = useState<PlanSummary[]>([]);
   const [stats, setStats] = useState<CourseStats[]>([]);
+  const [planned, setPlanned] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
-  const mod = modifierLabel();
 
   const reload = useCallback(async () => {
     try {
@@ -57,8 +58,17 @@ export function Shell({
 
   // Home shows the queue as it stands, after a session too.
   useEffect(() => {
-    if (mode === "home") void reload();
-  }, [mode, reload]);
+    if (!studying) void reload();
+  }, [studying, reload]);
+
+  const start = useCallback(async () => {
+    setOver(null);
+    // How long the session will be: what the queue holds as it starts.
+    const fresh = await queueView().catch(() => null);
+    const topics = new Set((fresh?.items ?? []).map((item) => `${item.course} ${item.topic}`));
+    setPlanned(fresh?.plan?.mode === "practice" ? (fresh?.items.length ?? 0) : topics.size);
+    setStudying(true);
+  }, []);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -67,35 +77,56 @@ export function Shell({
         setPaletteOpen((open) => !open);
         return;
       }
-      // Escape leaves a session, unless something on the card took it.
+      // Escape closes what is open, or leaves a session, unless something took it.
       if (event.key === "Escape" && !event.defaultPrevented && !paletteOpen) {
-        if (statsOpen) {
+        if (over) {
           event.preventDefault();
-          setStatsOpen(false);
-        } else if (mode === "session") {
+          setOver(null);
+        } else if (studying) {
           event.preventDefault();
-          setMode("home");
+          setStudying(false);
         }
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, paletteOpen, statsOpen]);
+  }, [over, paletteOpen, studying]);
 
   const commands = useMemo<Command[]>(() => {
     const study = (id: string | null) => () =>
       studyBy(id).then(
         () => {
           changed();
-          setMode("session");
+          void start();
         },
         (reason) => setFailed(explain(reason)),
       );
-    const list: Command[] = [
-      { id: "start", label: "Start", hint: "session", run: () => setMode("session") },
-      { id: "home", label: "Home", hint: "go", run: () => setMode("home") },
-      { id: "stats", label: "Stats", hint: "open", run: () => setStatsOpen(true) },
+    return [
+      { id: "start", label: "Start", hint: "session", run: () => void start() },
+      {
+        id: "home",
+        label: "Home",
+        hint: "go",
+        run: () => {
+          setOver(null);
+          setStudying(false);
+        },
+      },
+      { id: "queue", label: "Up next", hint: "queue", run: () => setOver({ kind: "queue" }) },
+      { id: "stats", label: "Stats", hint: "your numbers", run: () => setOver({ kind: "stats" }) },
       { id: "every", label: "Study every course", hint: "plan", run: study(null) },
+      ...courses.map((course) => ({
+        id: `only ${course.id}`,
+        label: `Study only ${course.title}`,
+        hint: "plan",
+        run: study(`only/${course.id}`),
+      })),
+      ...courses.map((course) => ({
+        id: `open ${course.id}`,
+        label: `Open ${course.title}`,
+        hint: "course",
+        run: () => setOver({ kind: "course", id: course.id }),
+      })),
       ...plans
         .filter((plan) => !plan.broken)
         .map((plan) => ({
@@ -133,10 +164,10 @@ export function Shell({
         run: () => void plansFolder().then(revealItemInDir),
       },
     ];
-    return list;
-  }, [changed, courses, onLibraryChanged, plans]);
+  }, [changed, courses, onLibraryChanged, plans, start]);
 
-  const plan = queue?.plan ?? null;
+  const course =
+    over?.kind === "course" ? entries.find((entry) => entry.id === over.id || entry.root === over.id) : null;
   return (
     <div className="shell">
       {failed ? (
@@ -144,37 +175,39 @@ export function Shell({
           {failed}
         </p>
       ) : null}
-      {mode === "home" ? (
+      {studying ? (
+        <Session courses={courses} planned={planned} onLogged={onRefresh} onHome={() => setStudying(false)} />
+      ) : (
         <Home
           courses={courses}
           entries={entries}
           queue={queue}
           plans={plans}
           stats={stats}
-          onStart={() => setMode("session")}
-          onStats={() => setStatsOpen(true)}
+          onStart={() => void start()}
+          onStats={() => setOver({ kind: "stats" })}
+          onQueue={() => setOver({ kind: "queue" })}
+          onCourse={(id) => setOver({ kind: "course", id })}
           onChanged={changed}
           onLibraryChanged={onLibraryChanged}
         />
-      ) : (
-        <>
-          <div className="study-strip">
-            <button type="button" className="text" data-home onClick={() => setMode("home")}>
-              ← Home <kbd>esc</kbd>
-            </button>
-            <span className="label">{plan ? plan.title : "Every course"}</span>
-            <span className="label hint">{mod}K for commands</span>
-          </div>
-          <Session courses={courses} onLogged={onRefresh} />
-        </>
       )}
-      {statsOpen ? (
-        <div className="sheet" role="dialog" aria-modal="true" aria-label="Stats">
-          <button type="button" className="text sheet-close" onClick={() => setStatsOpen(false)}>
-            Close <kbd>esc</kbd>
-          </button>
+      {over?.kind === "stats" ? (
+        <Sheet title="Stats" onClose={() => setOver(null)}>
           <StatsView />
-        </div>
+        </Sheet>
+      ) : null}
+      {over?.kind === "queue" ? <QueueSheet queue={queue} onClose={() => setOver(null)} onChanged={changed} /> : null}
+      {course ? (
+        <CourseSheet
+          entry={course}
+          course={courses.find((one) => one.id === course.id) ?? null}
+          queue={queue}
+          onClose={() => setOver(null)}
+          onChanged={changed}
+          onStudy={() => void start()}
+          onLibraryChanged={onLibraryChanged}
+        />
       ) : null}
       {paletteOpen ? <Palette commands={commands} onClose={() => setPaletteOpen(false)} /> : null}
     </div>
